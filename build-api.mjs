@@ -12,7 +12,7 @@ await build({
   platform: "node",
   packages: "external",
   format: "esm",
-  outfile: "api/server.js",
+  outfile: "api/index.js",
   // Suppress noisy banner from dotenv
   banner: { js: "" },
 });
