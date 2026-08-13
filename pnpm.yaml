@@ -1,0 +1,17 @@
+# pnpm v10+ configuration (moved from package.json > pnpm)
+# See: https://pnpm.io/settings
+
+# Allow these native packages to run their postinstall scripts
+# (downloads platform-specific binaries)
+onlyBuiltDependencies:
+  - "@tailwindcss/oxide"
+  - esbuild
+  - sharp
+
+# Patch overrides
+patchedDependencies:
+  wouter@3.7.1: patches/wouter@3.7.1.patch
+
+# Dependency version overrides
+overrides:
+  tailwindcss>nanoid: "3.3.7"
