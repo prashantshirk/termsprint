@@ -23,8 +23,18 @@ app.use(
   createExpressMiddleware({
     router: appRouter,
     createContext,
+    onError({ error, path }) {
+      console.error(`[tRPC Error] path: ${path}`, error);
+    },
   })
 );
+
+// Fallback JSON error handler for uncaught serverless errors
+app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  console.error("[Vercel Handler Error]", err);
+  const message = err instanceof Error ? err.message : "Internal Server Error";
+  res.status(500).json({ error: message });
+});
 
 // Export for Vercel serverless — do NOT call app.listen()
 export default app;

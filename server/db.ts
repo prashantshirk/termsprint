@@ -13,10 +13,13 @@ let clientPromise: Promise<MongoClient> | null = null;
 let indexesPromise: Promise<void> | null = null;
 
 function mongoClient() {
-  if (!process.env.MONGODB_URI) throw new Error("MONGODB_URI is not configured");
+  if (!process.env.MONGODB_URI) throw new Error("MONGODB_URI is not configured in Environment Variables");
   if (!clientPromise) {
     const client = new MongoClient(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 8_000 });
-    clientPromise = client.connect();
+    clientPromise = client.connect().catch((err) => {
+      clientPromise = null;
+      throw err;
+    });
   }
   return clientPromise;
 }
