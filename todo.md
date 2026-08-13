@@ -29,3 +29,4 @@
 - [x] Verify the live MongoDB leaderboard returns temporary linux-only players in descending score order and cleans them up.
 - [x] Save a checkpoint after the linux-only MongoDB adapter, isolation tests, and guide updates are fully verified.
 - [x] Save the verified linux-only MongoDB adapter, guide, and integration tests as a new recoverable checkpoint.
+- [x] Assess and document the Vercel serverless deployment adaptation for TermSprint's Express/tRPC backend and MongoDB connection.
