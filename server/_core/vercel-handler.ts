@@ -11,7 +11,7 @@ import { createContext } from "./context";
 
 const app = express();
 
-// Enable CORS & JSON headers for Vercel Serverless requests
+// Enable CORS headers for Vercel Serverless requests
 app.use((req, res, next) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS, PUT, DELETE");
@@ -29,8 +29,7 @@ app.use(express.urlencoded({ limit: "50mb", extended: true }));
 registerStorageProxy(app);
 registerOAuthRoutes(app);
 
-// Handle tRPC requests on both /api/trpc and /trpc (handles Vercel rewrite variations)
-const trpcMiddleware = createExpressMiddleware({
+const trpcHandler = createExpressMiddleware({
   router: appRouter,
   createContext,
   onError({ error, path }) {
@@ -38,8 +37,21 @@ const trpcMiddleware = createExpressMiddleware({
   },
 });
 
-app.use("/api/trpc", trpcMiddleware);
-app.use("/trpc", trpcMiddleware);
+// Intercept any request whose URL or originalUrl contains "/trpc"
+// This guarantees tRPC receives the correct subpath regardless of Vercel rewrite transformations
+app.use((req, res, next) => {
+  const fullUrl = req.originalUrl || req.url || "";
+  if (fullUrl.includes("/trpc")) {
+    const trpcIndex = fullUrl.indexOf("/trpc");
+    const subPath = fullUrl.slice(trpcIndex + "/trpc".length); // e.g. "/auth.register" or "/auth.me"
+    req.url = subPath || "/";
+    return trpcHandler(req, res, next);
+  }
+  next();
+});
+
+app.use("/api/trpc", trpcHandler);
+app.use("/trpc", trpcHandler);
 
 // Fallback JSON error handler for uncaught serverless errors
 app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
@@ -48,9 +60,9 @@ app.use((err: unknown, _req: express.Request, res: express.Response, _next: expr
   res.status(500).json({ error: message });
 });
 
-// JSON 404 handler for unhandled API requests (prevents returning empty/HTML responses)
+// JSON 404 handler for unhandled API requests
 app.use((req: express.Request, res: express.Response) => {
-  res.status(404).json({ error: "API Endpoint Not Found", url: req.url });
+  res.status(404).json({ error: "API Endpoint Not Found", url: req.url, originalUrl: req.originalUrl });
 });
 
 // Export for Vercel serverless — do NOT call app.listen()
