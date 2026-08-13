@@ -3,4 +3,21 @@
 - [x] Trace every rendered list in the terminal and leaderboard UI for timestamp-only keys.
 - [x] Replace collision-prone timestamp keys with stable, collision-safe identifiers while preserving transcript order.
 - [x] Run `pnpm check` and inspect the browser console after the patch.
-- [ ] Save a checkpoint if the fix is verified and ready for delivery.
+- [x] Save a checkpoint if the fix is verified and ready for delivery.
+- [x] Remove the terminal welcome copy from every new mission and terminal reset state.
+- [x] Remove the source-journal and frontend-simulation note blocks from the side rail.
+- [x] Redesign the game frame with a cleaner, less decorative, more minimal visual hierarchy.
+- [x] Add a clear Manus OAuth sign-in screen and authenticated account state.
+- [x] Add persistent user score summaries and a descending global leaderboard through the full-stack backend.
+- [x] Create and apply the leaderboard database schema, backend procedures, and automated tests.
+- [x] Write the MongoDB Atlas connection guide and explain the built-in database alternative.
+- [x] Verify the updated UI, authentication state, leaderboard flow, and production build before checkpointing.
+- [x] Expand leaderboard tests to cover protected player stats and score recording procedures.
+- [x] Verify the signed-in account state and a persisted score entry in the live leaderboard before checkpointing.
+- [x] Replace the external-provider entry screen with username/password login and username/password/password-confirmation sign-up forms.
+- [x] Add salted password-hash storage, credential validation, secure local sessions, and logout handling.
+- [x] Migrate leaderboard procedures and player score ownership to the new local account identity.
+- [x] Add unit tests for registration, credential rejection, local sign-in, session identity, and protected score recording.
+- [x] Update the MongoDB Atlas guide with the local-account collection design and secret setup path.
+- [x] Add a protected `leaderboard.mine` unit test bound to the local session account.
+- [x] Add a successful local login unit test that confirms session-cookie creation.

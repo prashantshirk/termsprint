@@ -1,32 +1,26 @@
-/* Carbon Console style: an asymmetric operations room with mission paper, live terminal, and honest telemetry. */
-
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Activity, ArrowUpRight, BookOpen, Check, ChevronRight, CircleHelp, Clock3, Command, Cpu, FileCode2, Gauge, KeyRound, Lightbulb, ListChecks, Play, RotateCcw, ShieldCheck, Terminal, Trophy, UserRound, X } from "lucide-react";
+import { ArrowRight, Check, ChevronRight, Clock3, Lightbulb, LogOut, Play, RotateCcw, Trophy, UserRound, X } from "lucide-react";
+import { useLocalAuth } from "@/hooks/useLocalAuth";
+import { trpc } from "@/lib/trpc";
 import { MISSIONS, chapterOptions, type Mission } from "@/game/missions";
 import { VirtualMachine } from "@/game/vfs";
-import { calculateScore, formatSeconds, getScores, saveScore, type ScoreEntry } from "@/game/scoring";
+import { calculateScore, formatSeconds } from "@/game/scoring";
 
 type TranscriptLine = { id: number; command?: string; output?: string; error?: boolean; system?: boolean };
 type RunStatus = "ready" | "active" | "success" | "failed";
 
-const demo = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("demo");
-
-function ProgressBar({ value }: { value: number }) {
-  return <div className="progress-track" aria-hidden="true"><div className="progress-value" style={{ width: `${Math.min(100, Math.max(0, value))}%` }} /></div>;
-}
-
-function AppMark() {
-  return <div className="brand-mark" aria-hidden="true"><span>&gt;</span><i /></div>;
-}
-
-function Docket({ mission, status, hintUsed, onHint }: { mission: Mission; status: RunStatus; hintUsed: boolean; onHint: () => void }) {
-  return <section className="docket panel-shadow">
-    <div className="docket-tab"><span>FIELD ORDER</span><strong>{mission.id}</strong></div>
-    <div className="docket-header"><div><span className="eyebrow">{mission.chapterLabel}</span><h1>{mission.title}</h1></div><div className={`difficulty difficulty-${mission.difficulty.toLowerCase()}`}>{mission.difficulty}</div></div>
-    <p className="briefing">{mission.briefing}</p>
-    <div className="docket-rule" />
-    <div className="docket-footer"><div className="step-list">{mission.steps.map((step, index) => <span key={step}><b>{String(index + 1).padStart(2, "0")}</b>{step}</span>)}</div><button className={`hint-button ${hintUsed ? "used" : ""}`} onClick={onHint} disabled={hintUsed || status !== "active"}><Lightbulb size={14} />{hintUsed ? "HINT DEPLOYED" : "REVEAL HINT"}<span>−15%</span></button></div>
-  </section>;
+function LoginScreen() {
+  const utils = trpc.useUtils();
+  const [mode, setMode] = useState<"login" | "register">("login");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [error, setError] = useState("");
+  const login = trpc.auth.login.useMutation({ onSuccess: () => void utils.auth.me.invalidate(), onError: (issue) => setError(issue.message) });
+  const register = trpc.auth.register.useMutation({ onSuccess: () => void utils.auth.me.invalidate(), onError: (issue) => setError(issue.message) });
+  const submit = (event: React.FormEvent) => { event.preventDefault(); setError(""); if (mode === "register" && password !== confirmPassword) { setError("Passwords do not match"); return; } if (mode === "login") login.mutate({ username, password }); else register.mutate({ username, password, confirmPassword }); };
+  const pending = login.isPending || register.isPending;
+  return <main className="login-screen"><form className="login-card" onSubmit={submit}><div className="wordmark">TERMSPRINT</div><p className="login-eyebrow">LINUX TRAINING ARENA</p><h1>{mode === "login" ? "Welcome back." : "Create your account."}</h1><p>{mode === "login" ? "Log in to continue your mission record and leaderboard position." : "Pick a username and password to start saving your points."}</p><label>USERNAME<input value={username} onChange={(event) => setUsername(event.target.value)} minLength={3} maxLength={32} autoComplete="username" required /></label><label>PASSWORD<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} minLength={8} maxLength={72} autoComplete={mode === "login" ? "current-password" : "new-password"} required /></label>{mode === "register" && <label>CONFIRM PASSWORD<input type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} minLength={8} maxLength={72} autoComplete="new-password" required /></label>}{error && <div className="form-error">{error}</div>}<button className="button-primary" disabled={pending}>{pending ? "PLEASE WAIT" : mode === "login" ? "LOG IN" : "CREATE ACCOUNT"} <ArrowRight size={16} /></button><button className="auth-switch" type="button" onClick={() => { setMode(mode === "login" ? "register" : "login"); setError(""); }}>{mode === "login" ? "New here? Create an account" : "Already have an account? Log in"}</button><small>Only your username and password are needed.</small></form></main>;
 }
 
 function TerminalPanel({ vm, transcript, onCommand, disabled, onReset }: { vm: VirtualMachine; transcript: TranscriptLine[]; onCommand: (command: string) => void; disabled: boolean; onReset: () => void }) {
@@ -35,91 +29,35 @@ function TerminalPanel({ vm, transcript, onCommand, disabled, onReset }: { vm: V
   const [history, setHistory] = useState<string[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
   useEffect(() => { inputRef.current?.focus(); }, [disabled]);
-  const submit = () => { const command = value.trim(); if (!command || disabled) return; onCommand(command); setHistory((previous) => [...previous, command]); setHistoryIndex(-1); setValue(""); };
-  const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "Enter") submit();
-    if (event.key === "ArrowUp") { event.preventDefault(); const next = historyIndex < 0 ? history.length - 1 : Math.max(0, historyIndex - 1); setHistoryIndex(next); setValue(history[next] || ""); }
-    if (event.key === "ArrowDown") { event.preventDefault(); const next = Math.min(history.length, historyIndex + 1); setHistoryIndex(next); setValue(history[next] || ""); }
-    if (event.key === "Tab") { event.preventDefault(); setValue(value); }
-  };
-  return <section className="terminal-wrap panel-shadow">
-    <div className="terminal-topline"><div className="terminal-title"><span className="status-dot" />TERM / OPERATOR SHELL</div><div className="terminal-actions"><span>SIMULATED LINUX · NO ROOT ACCESS</span><button onClick={onReset} title="Reset shell"><RotateCcw size={13} /> RESET</button></div></div>
-    <div className="terminal-window" onClick={() => inputRef.current?.focus()}>
-      <div className="terminal-scroll" aria-live="polite">
-        <div className="terminal-welcome"><span className="terminal-green">TermSprint shell 1.0</span><span> — in-memory environment</span><br /><span className="terminal-muted">Type commands from the field order. Every filesystem change is simulated in this browser.</span></div>
-        {transcript.map((line) => <div className="transcript-line" key={`transcript-${line.id}`}>{line.system ? <span className="terminal-system">{line.output}</span> : <>{line.command && <div><span className="prompt">operator@termsprint</span><span className="path">:{vm.cwd.replace("/home/operator", "~")}$</span> <span className="typed-command">{line.command}</span></div>}{line.output && <pre className={line.error ? "terminal-error" : "terminal-output"}>{line.output}</pre>}</>}</div>)}
-        <div className="input-line"><span className="prompt">operator@termsprint</span><span className="path">:{vm.cwd.replace("/home/operator", "~")}$</span><input ref={inputRef} value={value} onChange={(event) => setValue(event.target.value)} onKeyDown={onKeyDown} disabled={disabled} aria-label="Terminal command input" autoComplete="off" spellCheck={false} placeholder={disabled ? "MISSION LOCKED" : "type a command…"} /></div>
-      </div>
-    </div>
-  </section>;
-}
-
-function ScoreRail({ mission, status, remaining, score, entries, streak }: { mission: Mission; status: RunStatus; remaining: number; score: number; entries: ScoreEntry[]; streak: number }) {
-  return <aside className="right-rail">
-    <div className="rail-block timer-block"><div className="rail-label"><Clock3 size={14} />TIME REMAINING</div><div className={`timer-value ${remaining < 10 && status === "active" ? "critical" : ""}`}>{formatSeconds(remaining)}</div><ProgressBar value={(remaining / mission.timeBudget) * 100} /><div className="timer-sub">BUDGET <b>{formatSeconds(mission.timeBudget)}</b></div></div>
-    <div className="rail-block score-block"><div className="rail-label"><Gauge size={14} />LIVE SCORE</div><div className="score-value">{score.toString().padStart(3, "0")}</div><div className="score-note">POINTS AT CLEAR</div></div>
-    <div className="rail-block run-block"><div className="rail-label"><Activity size={14} />RUN TELEMETRY</div><div className="telemetry-row"><span>STATUS</span><b className={`status-${status}`}>{status === "active" ? "IN FLIGHT" : status === "success" ? "VERIFIED" : status === "failed" ? "TIMED OUT" : "STANDBY"}</b></div><div className="telemetry-row"><span>STREAK</span><b>{String(streak).padStart(2, "0")}</b></div><div className="telemetry-row"><span>MODE</span><b>SOLO / LOCAL</b></div></div>
-    <div className="rail-block leaderboard"><div className="rail-label"><Trophy size={14} />LOCAL LEADERBOARD</div>{entries.length ? entries.slice(0, 5).map((entry, index) => <div className="leader-row" key={`${entry.date}-${index}`}><span>{String(index + 1).padStart(2, "0")}</span><b>{entry.name}</b><strong>{entry.score}</strong></div>) : <div className="leader-empty">No clears yet.<br />Your first run sets the board.</div>}</div>
-  </aside>;
+  const submit = () => { const command = value.trim(); if (!command || disabled) return; onCommand(command); setHistory((items) => [...items, command]); setHistoryIndex(-1); setValue(""); };
+  return <section className="terminal-card" onClick={() => inputRef.current?.focus()}><div className="terminal-bar"><span>TERMINAL</span><button onClick={(event) => { event.stopPropagation(); onReset(); }}><RotateCcw size={14} /> RESET</button></div><div className="terminal-scroll">{transcript.map((line) => <div className="transcript-line" key={`transcript-${line.id}`}>{line.system ? <span className="terminal-system">{line.output}</span> : <>{line.command && <div><b>operator</b><span className="terminal-path">:{vm.cwd.replace("/home/operator", "~")}$</span> {line.command}</div>}{line.output && <pre className={line.error ? "terminal-error" : "terminal-output"}>{line.output}</pre>}</>}</div>)}<div className="input-line"><b>operator</b><span className="terminal-path">:{vm.cwd.replace("/home/operator", "~")}$</span><input ref={inputRef} value={value} onChange={(event) => setValue(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") submit(); if (event.key === "ArrowUp") { event.preventDefault(); const next = historyIndex < 0 ? history.length - 1 : Math.max(0, historyIndex - 1); setHistoryIndex(next); setValue(history[next] || ""); } if (event.key === "ArrowDown") { event.preventDefault(); const next = Math.min(history.length, historyIndex + 1); setHistoryIndex(next); setValue(history[next] || ""); } }} disabled={disabled} placeholder={disabled ? "MISSION CLOSED" : "enter command"} autoComplete="off" spellCheck={false} /></div></div></section>;
 }
 
 export default function Home() {
+  const { user, loading, isAuthenticated, logout } = useLocalAuth();
+  const leaderboard = trpc.leaderboard.list.useQuery({ limit: 10 });
+  const mine = trpc.leaderboard.mine.useQuery(undefined, { enabled: isAuthenticated, retry: false });
+  const utils = trpc.useUtils();
+  const record = trpc.leaderboard.record.useMutation({ onSuccess: () => { void utils.leaderboard.list.invalidate(); void utils.leaderboard.mine.invalidate(); } });
   const [chapter, setChapter] = useState("all");
-  const [mission, setMission] = useState<Mission>(MISSIONS[demo ? 0 : Math.floor(Math.random() * MISSIONS.length)]);
+  const [mission, setMission] = useState<Mission>(MISSIONS[0]);
   const [vm, setVm] = useState(() => new VirtualMachine());
-  const [status, setStatus] = useState<RunStatus>(demo ? "active" : "ready");
+  const [status, setStatus] = useState<RunStatus>("ready");
   const [remaining, setRemaining] = useState(mission.timeBudget);
   const [score, setScore] = useState(0);
   const [hints, setHints] = useState(0);
   const [transcript, setTranscript] = useState<TranscriptLine[]>([]);
-  const [entries, setEntries] = useState<ScoreEntry[]>(() => getScores());
-  const [name, setName] = useState(() => localStorage.getItem("termsprint-name") || "OPERATOR");
-  const [streak, setStreak] = useState(0);
   const [showGuide, setShowGuide] = useState(false);
   const transcriptId = useRef(0);
-  const nextTranscriptId = () => { transcriptId.current += 1; return transcriptId.current; };
-
+  const nextTranscriptId = () => ++transcriptId.current;
   const filtered = useMemo(() => chapter === "all" ? MISSIONS : MISSIONS.filter((item) => item.chapter === chapter), [chapter]);
   const chooseMission = (next: Mission) => { setMission(next); setVm(new VirtualMachine()); setStatus("ready"); setRemaining(next.timeBudget); setScore(0); setHints(0); setTranscript([]); };
-  const startMission = () => { setVm(new VirtualMachine()); setStatus("active"); setRemaining(mission.timeBudget); setScore(0); setHints(0); setTranscript([{ id: nextTranscriptId(), system: true, output: `MISSION ${mission.id} LOADED — execute the field order.` }]); };
-  const resetShell = () => { setVm(new VirtualMachine()); setTranscript([{ id: nextTranscriptId(), system: true, output: "Shell reset. Mission state cleared; timer continues." }]); };
-  const finish = (nextStatus: RunStatus) => {
-    setStatus(nextStatus);
-    if (nextStatus === "success") {
-      const result = calculateScore(mission.difficulty, mission.timeBudget, remaining, hints);
-      setScore(result.score);
-      const nextEntries = saveScore({ name: name.trim().toUpperCase().slice(0, 12) || "OPERATOR", score: result.score, mission: mission.id, time: formatSeconds(mission.timeBudget - remaining), date: new Date().toISOString() });
-      setEntries(nextEntries);
-      setStreak((previous) => previous + 1);
-      setTranscript((previous) => [...previous, { id: nextTranscriptId(), system: true, output: `MISSION VERIFIED — ${result.score} points banked.`, }]);
-    } else {
-      setStreak(0);
-      setTranscript((previous) => [...previous, { id: nextTranscriptId(), system: true, output: "TIMEOUT — the field order was not completed inside the window." }]);
-    }
-  };
-  const runCommand = (command: string) => {
-    if (status !== "active") return;
-    const result = vm.execute(command);
-    setVm(vm);
-    setTranscript((previous) => [...previous, { id: nextTranscriptId(), command, output: result.output, error: result.error }]);
-    if (mission.validator(vm)) finish("success");
-  };
-  useEffect(() => {
-    if (status !== "active") return;
-    const interval = window.setInterval(() => setRemaining((previous: number) => { const next = Math.max(0, previous - 1); if (next === 0) finish("failed"); return next; }), 1000);
-    return () => window.clearInterval(interval);
-  }, [status, mission.id]);
-  useEffect(() => { localStorage.setItem("termsprint-name", name); }, [name]);
-  useEffect(() => { if (demo && status === "active" && transcript.length === 0) startMission(); }, []);
-
-  return <div className="app-shell">
-    <header className="topbar"><div className="brand"><AppMark /><div><strong>TERMSPRINT</strong><span>LINUX MISSION ARENA</span></div></div><div className="topbar-center"><span className="topbar-live"><i />LOCAL SESSION</span><span className="topbar-divider" /> <span>JOURNAL-BASED TRAINING / BUILD 01</span></div><div className="topbar-actions"><button className="icon-button" onClick={() => setShowGuide(true)} title="How it works"><CircleHelp size={17} /></button><label className="operator-input"><UserRound size={14} /><input value={name} onChange={(event) => setName(event.target.value)} aria-label="Operator name" /></label></div></header>
-    <div className="workspace">
-      <aside className="left-rail"><div className="rail-kicker"><Command size={15} />RUNBOOK</div><div className="chapter-nav">{chapterOptions.map((option: { id: string; label: string; count: number }) => <button key={option.id} className={chapter === option.id ? "chapter-active" : ""} onClick={() => { setChapter(option.id); const next = option.id === "all" ? MISSIONS[Math.floor(Math.random() * MISSIONS.length)] : MISSIONS.find((item: Mission) => item.chapter === option.id) || MISSIONS[0]; chooseMission(next); }}><span>{option.label}</span><b>{String(option.count).padStart(2, "0")}</b></button>)}</div><div className="left-spacer" /><div className="journal-note"><BookOpen size={15} /><div><b>SOURCE JOURNAL</b><span>Linux Administration<br />Practicals 01–04</span></div></div><div className="safe-note"><ShieldCheck size={14} /><span>Frontend simulation<br />No root access</span></div></aside>
-      <main className="main-column"><div className="mission-toolbar"><div><span className="eyebrow">{status === "active" ? "LIVE MISSION" : status === "success" ? "MISSION REPORT" : status === "failed" ? "RUN ABORTED" : "NEXT MISSION"}</span><span className="toolbar-note">{filtered.length} OPS IN THIS CHANNEL</span></div><div className="mission-picker">{filtered.map((item: Mission) => <button key={item.id} className={mission.id === item.id ? "picker-active" : ""} onClick={() => chooseMission(item)}><span>{item.id}</span><i /></button>)}</div></div><Docket mission={mission} status={status} hintUsed={hints > 0} onHint={() => { if (status === "active" && hints === 0) { setHints(1); setTranscript((previous: TranscriptLine[]) => [...previous, { id: nextTranscriptId(), system: true, output: `HINT / ${mission.hint}` }]); } }} />{status === "ready" && <div className="launch-strip"><div><span className="launch-label"><FileCode2 size={15} />SIMULATION READY</span><p>Everything happens inside this browser. Nothing touches your real Linux machine.</p></div><button className="primary-button" onClick={startMission}><Play size={15} fill="currentColor" />RUN MISSION <ArrowUpRight size={15} /></button></div>}{status !== "ready" && <TerminalPanel vm={vm} transcript={transcript} onCommand={runCommand} disabled={status !== "active"} onReset={resetShell} />}{(status === "success" || status === "failed") && <div className={`result-strip ${status}`}><div className="result-icon">{status === "success" ? <Check size={18} /> : <X size={18} />}</div><div><span>{status === "success" ? "FIELD ORDER VERIFIED" : "WINDOW CLOSED"}</span><p>{status === "success" ? `You cleared ${mission.id} in ${formatSeconds(mission.timeBudget - remaining)}. Score is now on the local board.` : "Reset the shell and launch the mission again when you are ready."}</p></div><button className="secondary-button" onClick={status === "success" ? () => chooseMission(filtered[Math.floor(Math.random() * filtered.length)]) : startMission}>{status === "success" ? "NEXT MISSION" : "RETRY RUN"}<ChevronRight size={15} /></button></div>}</main>
-      <ScoreRail mission={mission} status={status} remaining={remaining} score={score} entries={entries} streak={streak} />
-    </div>
-    <footer className="footer-bar"><span><Cpu size={13} /> VM STATUS <b>READY</b></span><span className="footer-center">COMMANDS ARE SIMULATED · LEARN THE PATTERN, THEN REPEAT IT ON LINUX</span><span>© 2026 TERM<span className="footer-amber">SPRINT</span></span></footer>
-    {showGuide && <div className="modal-backdrop" onClick={() => setShowGuide(false)}><div className="guide-modal" onClick={(event) => event.stopPropagation()}><button className="modal-close" onClick={() => setShowGuide(false)}><X size={17} /></button><span className="eyebrow">FIELD MANUAL / 00</span><h2>How TermSprint works</h2><p>Each mission is pulled from your Linux Administration practical journal. Type the commands into the simulated shell, complete the hidden state check, and bank more points by finishing with time left.</p><div className="guide-grid"><div><ListChecks size={17} /><b>1 / Read the docket</b><span>Mission conditions are explicit. The validator checks the final filesystem state.</span></div><div><Terminal size={17} /><b>2 / Execute commands</b><span>Use familiar commands. The shell supports history, pipes, grep, redirection, links, and permissions.</span></div><div><Clock3 size={17} /><b>3 / Beat the clock</b><span>Remaining time drives the score. Hints help, but each hint costs 15%.</span></div><div><KeyRound size={17} /><b>4 / Practice safely</b><span>This is a frontend simulation. It cannot access sudo, passwords, or your real computer.</span></div></div><button className="primary-button modal-button" onClick={() => setShowGuide(false)}>BACK TO RUNBOOK <ChevronRight size={15} /></button></div></div>}
-  </div>;
+  const startMission = () => { setVm(new VirtualMachine()); setStatus("active"); setRemaining(mission.timeBudget); setScore(0); setHints(0); setTranscript([{ id: nextTranscriptId(), system: true, output: `MISSION ${mission.id} READY` }]); };
+  const resetShell = () => { setVm(new VirtualMachine()); setTranscript([{ id: nextTranscriptId(), system: true, output: "Shell reset." }]); };
+  const finish = (outcome: RunStatus) => { setStatus(outcome); if (outcome === "success") { const result = calculateScore(mission.difficulty, mission.timeBudget, remaining, hints); setScore(result.score); setTranscript((items) => [...items, { id: nextTranscriptId(), system: true, output: `VERIFIED — ${result.score} POINTS` }]); record.mutate({ missionId: mission.id, score: result.score, durationSeconds: mission.timeBudget - remaining }); } else setTranscript((items) => [...items, { id: nextTranscriptId(), system: true, output: "TIME WINDOW CLOSED" }]); };
+  const runCommand = (command: string) => { if (status !== "active") return; const result = vm.execute(command); setVm(vm); setTranscript((items) => [...items, { id: nextTranscriptId(), command, output: result.output, error: result.error }]); if (mission.validator(vm)) finish("success"); };
+  useEffect(() => { if (status !== "active") return; const timer = window.setInterval(() => setRemaining((current) => { const next = Math.max(0, current - 1); if (next === 0) finish("failed"); return next; }), 1000); return () => window.clearInterval(timer); }, [status, mission.id]);
+  if (loading) return <main className="loading-screen">Loading TermSprint…</main>;
+  if (!isAuthenticated) return <LoginScreen />;
+  return <div className="minimal-app"><header className="minimal-header"><div><strong>TERMSPRINT</strong><span>Linux task sprints</span></div><nav><button onClick={() => setShowGuide(true)}>How it works</button><div className="account"><UserRound size={15} /><span>{user?.name || "Operator"}</span><button aria-label="Log out" onClick={() => void logout()}><LogOut size={15} /></button></div></nav></header><main className="game-layout"><aside className="mission-nav"><span className="section-label">MISSIONS</span>{chapterOptions.map((option) => <button key={option.id} className={chapter === option.id ? "active" : ""} onClick={() => { setChapter(option.id); chooseMission(option.id === "all" ? MISSIONS[0] : MISSIONS.find((item) => item.chapter === option.id) || MISSIONS[0]); }}>{option.label}<b>{option.count}</b></button>)}</aside><section className="mission-main"><div className="mission-tabs">{filtered.map((item) => <button key={item.id} className={item.id === mission.id ? "active" : ""} onClick={() => chooseMission(item)}>{item.id}</button>)}</div><article className="brief-card"><div className="brief-top"><span>{mission.chapterLabel}</span><i>{mission.difficulty}</i></div><h1>{mission.title}</h1><p>{mission.briefing}</p><ol>{mission.steps.map((step) => <li key={step}>{step}</li>)}</ol><button className="hint-link" disabled={hints > 0 || status !== "active"} onClick={() => { setHints(1); setTranscript((items) => [...items, { id: nextTranscriptId(), system: true, output: `HINT — ${mission.hint}` }]); }}><Lightbulb size={14} />{hints ? "Hint used" : "Reveal hint (−15%)"}</button></article>{status === "ready" ? <button className="button-primary launch" onClick={startMission}><Play size={15} fill="currentColor" /> START MISSION</button> : <TerminalPanel vm={vm} transcript={transcript} onCommand={runCommand} disabled={status !== "active"} onReset={resetShell} />}{(status === "success" || status === "failed") && <div className={`outcome ${status}`}><span>{status === "success" ? <Check size={18} /> : <X size={18} />}</span><div><b>{status === "success" ? "Mission complete" : "Time expired"}</b><p>{status === "success" ? `${score} points added to your account.` : "Try again with a sharper command sequence."}</p></div><button onClick={() => chooseMission(filtered[(filtered.findIndex((item) => item.id === mission.id) + 1) % filtered.length])}>NEXT <ChevronRight size={15} /></button></div>}</section><aside className="score-panel"><div className="timer"><span className="section-label">TIME LEFT</span><strong>{formatSeconds(remaining)}</strong><div><i style={{ width: `${(remaining / mission.timeBudget) * 100}%` }} /></div></div><div className="stat-grid"><div><span>RUN SCORE</span><b>{score}</b></div><div><span>YOUR TOTAL</span><b>{mine.data?.totalScore ?? 0}</b></div></div><div className="leaderboard"><div className="leader-heading"><span className="section-label"><Trophy size={14} /> LEADERBOARD</span><span>POINTS</span></div>{leaderboard.data?.length ? leaderboard.data.map((entry, index) => <div className="leader-row" key={entry.userId}><span>{String(index + 1).padStart(2, "0")}</span><b>{entry.name || "Operator"}</b><strong>{entry.totalScore}</strong></div>) : <p>Be the first player on the board.</p>}</div></aside></main>{showGuide && <div className="dialog-backdrop" onClick={() => setShowGuide(false)}><div className="guide-dialog" onClick={(event) => event.stopPropagation()}><button onClick={() => setShowGuide(false)}><X size={17} /></button><span className="section-label">HOW TO PLAY</span><h2>Read. Execute. Clear.</h2><p>Choose a mission, complete its requested state in the browser terminal, and bank more points by finishing with time left.</p></div></div>}</div>;
 }
