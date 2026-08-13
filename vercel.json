@@ -1,0 +1,12 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "version": 2,
+  "buildCommand": "pnpm build",
+  "installCommand": "pnpm install --frozen-lockfile",
+  "outputDirectory": "dist/public",
+  "rewrites": [
+    { "source": "/api/:path*", "destination": "/api/server" },
+    { "source": "/manus-storage/:path*", "destination": "/api/server" },
+    { "source": "/((?!_next|favicon.ico|.*\\..*).*)", "destination": "/index.html" }
+  ]
+}
