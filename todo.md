@@ -21,3 +21,11 @@
 - [x] Update the MongoDB Atlas guide with the local-account collection design and secret setup path.
 - [x] Add a protected `leaderboard.mine` unit test bound to the local session account.
 - [x] Add a successful local login unit test that confirms session-cookie creation.
+- [x] Confirm the configured MongoDB URI is available server-side and force all adapter calls to the `linux` database.
+- [x] Add a MongoDB adapter for local accounts, hashed sessions, score runs, and leaderboard totals without accessing other databases.
+- [x] Add indexes and a session-expiry TTL index only inside the `linux` database.
+- [x] Verify database isolation, local registration/login, score persistence, and descending leaderboard order.
+- [x] Update the MongoDB guide to state the enforced `linux` database boundary and save the verified checkpoint.
+- [x] Verify the live MongoDB leaderboard returns temporary linux-only players in descending score order and cleans them up.
+- [x] Save a checkpoint after the linux-only MongoDB adapter, isolation tests, and guide updates are fully verified.
+- [x] Save the verified linux-only MongoDB adapter, guide, and integration tests as a new recoverable checkpoint.
