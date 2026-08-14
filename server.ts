@@ -6,6 +6,7 @@ import { neon } from "@neondatabase/serverless";
 import cookieParser from "cookie-parser";
 
 const app = express();
+export default app;
 app.use(express.json());
 app.use(cookieParser());
 
@@ -253,4 +254,6 @@ async function startServer() {
   server.listen(port, () => console.log(`Server running on http://localhost:${port}/`));
 }
 
-startServer().catch(console.error);
+if (!process.env.VERCEL) {
+  startServer().catch(console.error);
+}
