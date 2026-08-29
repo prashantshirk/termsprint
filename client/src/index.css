@@ -1,62 +1,161 @@
 @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@500;600;700;800&display=swap');
-@tailwind base;
-@tailwind components;
 @tailwind utilities;
 
-:root { font-family: Manrope, sans-serif; color: #e9ecef; background: #101214; }
-* { box-sizing: border-box; }
-body { margin: 0; background: #101214; }
-button, input { font: inherit; }
-button { cursor: pointer; }
-.loading-screen, .login-screen { min-height: 100vh; display: grid; place-items: center; background: #101214; }
-.loading-screen { color: #9fa7ad; font-size: 14px; }
-.login-card { width: min(520px, calc(100vw - 40px)); padding: 52px; background: #171a1d; border: 1px solid #2b3035; border-radius: 20px; }
-.wordmark, .minimal-header strong { font-size: 15px; letter-spacing: .16em; font-weight: 800; }
-.login-eyebrow, .section-label { color: #8d979f; font: 11px 'DM Mono', monospace; letter-spacing: .12em; }
-.login-card h1 { margin: 28px 0 12px; font-size: clamp(34px, 6vw, 52px); line-height: 1.02; letter-spacing: -.06em; }
-.login-card p { color: #aeb5bb; line-height: 1.7; max-width: 420px; }
-.login-card label { display: grid; gap: 7px; margin-top: 15px; color: #949da4; font: 10px 'DM Mono', monospace; letter-spacing: .1em; }
-.login-card input { width: 100%; padding: 11px 12px; border: 1px solid #343b40; border-radius: 7px; background: #101214; color: #eef0f1; outline: 0; font: 14px Manrope, sans-serif; letter-spacing: normal; }
-.login-card input:focus { border-color: #d9dee0; }.login-card .button-primary { margin-top: 22px; }.auth-switch { display: block; margin-top: 16px; padding: 0; border: 0; background: transparent; color: #aeb5bb; font-size: 12px; text-decoration: underline; }.form-error { margin-top: 16px; color: #f39a9a; font-size: 12px; }
-.login-card small { display: block; margin-top: 22px; color: #788188; font-size: 12px; }
-.button-primary { border: 0; padding: 13px 17px; display: inline-flex; align-items: center; gap: 9px; background: #e8eced; color: #101214; font-size: 12px; font-weight: 800; letter-spacing: .08em; border-radius: 8px; }
-.minimal-app { min-height: 100vh; background: #101214; }
-.minimal-header { height: 72px; display: flex; align-items: center; justify-content: space-between; padding: 0 42px; border-bottom: 1px solid #292e32; }
-.minimal-header strong { display: block; }.minimal-header > div span { color: #8b959c; font-size: 11px; }.minimal-header nav, .account { display: flex; align-items: center; gap: 18px; }.minimal-header nav > button, .account button { border: 0; background: transparent; color: #aab2b8; font-size: 12px; }.account { padding-left: 18px; border-left: 1px solid #292e32; color: #d6dade; font-size: 12px; }.account button { display: grid; place-items: center; }
-.game-layout { max-width: 1440px; margin: 0 auto; display: grid; grid-template-columns: 210px minmax(0, 1fr) 285px; min-height: calc(100vh - 72px); }
-.mission-nav, .score-panel { padding: 32px 24px; border-right: 1px solid #292e32; }.score-panel { border-right: 0; border-left: 1px solid #292e32; }.mission-nav button { width: 100%; display: flex; justify-content: space-between; border: 0; border-left: 2px solid transparent; background: transparent; color: #8f989f; padding: 12px 10px; text-align: left; font-size: 12px; }.mission-nav button.active { border-left-color: #e5e9ea; color: #f5f6f6; background: #181c1f; }.mission-nav b { font: 11px 'DM Mono', monospace; }
-.mission-main { padding: 32px; min-width: 0; }.mission-tabs { display: flex; gap: 7px; margin-bottom: 22px; }.mission-tabs button { padding: 7px 9px; background: transparent; border: 1px solid #30363b; color: #8f989f; border-radius: 6px; font: 11px 'DM Mono', monospace; }.mission-tabs button.active { background: #e8eced; border-color: #e8eced; color: #101214; }
-.brief-card { padding: 34px; background: #f0efe9; color: #191b1e; border-radius: 12px; }.brief-top { display: flex; justify-content: space-between; color: #696c68; font: 11px 'DM Mono', monospace; }.brief-top i { font-style: normal; text-transform: uppercase; }.brief-card h1 { font-size: clamp(28px, 4vw, 43px); margin: 18px 0 12px; letter-spacing: -.06em; line-height: 1.04; }.brief-card p { max-width: 680px; font-size: 15px; line-height: 1.6; }.brief-card ol { display: flex; flex-wrap: wrap; gap: 10px 25px; padding: 18px 0 0; border-top: 1px solid #d4d2ca; list-style-position: inside; font: 12px 'DM Mono', monospace; }.hint-link { margin-top: 20px; border: 0; padding: 0; background: transparent; color: #67645d; display: inline-flex; gap: 7px; align-items: center; font-size: 12px; }.hint-link:disabled { opacity: .45; }
-.launch { margin-top: 18px; }.terminal-card { margin-top: 18px; border: 1px solid #2e3438; background: #121518; border-radius: 10px; overflow: hidden; }.terminal-bar { height: 42px; padding: 0 14px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #2b3034; color: #a6afb5; font: 11px 'DM Mono', monospace; }.terminal-bar button { color: #a6afb5; border: 0; background: transparent; display: inline-flex; gap: 6px; align-items: center; font: inherit; }.terminal-scroll { min-height: 300px; max-height: 420px; overflow: auto; padding: 18px; font: 13px 'DM Mono', monospace; }.transcript-line { margin-bottom: 12px; white-space: pre-wrap; }.transcript-line b, .input-line b { color: #c9ddd3; font-weight: 500; }.terminal-path { color: #819b8d; }.terminal-system { color: #adb6ba; }.terminal-output { margin: 6px 0 0; color: #d8dddf; font: inherit; white-space: pre-wrap; }.terminal-error { color: #ef9696; font: inherit; }.input-line { display: flex; gap: 4px; }.input-line input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: #e9ecef; font: inherit; }.input-line input::placeholder { color: #5e676d; }
-.timer strong { display: block; margin: 8px 0; font: 42px 'DM Mono', monospace; letter-spacing: -.08em; }.timer > div { height: 4px; background: #2c3236; }.timer i { display: block; height: 100%; background: #e9ecef; }.stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 28px 0; }.stat-grid div { padding: 14px; background: #181c1f; border: 1px solid #2a3034; border-radius: 8px; }.stat-grid span { display: block; color: #89939a; font-size: 10px; }.stat-grid b { display: block; margin-top: 6px; font-size: 20px; }.leader-heading, .leader-row { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 8px; align-items: center; }.leader-heading { grid-template-columns: minmax(0, 1fr) auto; padding-bottom: 10px; border-bottom: 1px solid #2a3034; }.leader-heading .section-label { display: flex; align-items: center; gap: 6px; }.leader-heading > span:last-child { color: #858f95; font: 10px 'DM Mono', monospace; }.leader-row { padding: 12px 0; border-bottom: 1px solid #22272b; font-size: 12px; }.leader-row span { color: #7f898f; font: 11px 'DM Mono', monospace; }.leader-row b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }.leader-row strong { font: 12px 'DM Mono', monospace; }.leaderboard p { color: #848d94; font-size: 12px; line-height: 1.5; }
-.outcome { margin-top: 18px; display: flex; align-items: center; gap: 12px; padding: 16px; background: #16251f; border: 1px solid #294d3b; border-radius: 9px; }.outcome.failed { background: #2b1d1d; border-color: #563434; }.outcome > span { display: grid; place-items: center; }.outcome b { font-size: 13px; }.outcome p { margin: 3px 0 0; color: #a9b5af; font-size: 12px; }.outcome button { margin-left: auto; display: inline-flex; align-items: center; background: transparent; color: #edf0ee; border: 0; font: 11px 'DM Mono', monospace; }
-.dialog-backdrop { position: fixed; inset: 0; display: grid; place-items: center; padding: 20px; background: rgba(0,0,0,.65); }.guide-dialog { position: relative; width: min(430px, 100%); padding: 32px; background: #f0efe9; color: #191b1e; border-radius: 14px; }.guide-dialog button { position: absolute; top: 15px; right: 15px; border: 0; background: transparent; }.guide-dialog h2 { margin: 20px 0 8px; font-size: 30px; letter-spacing: -.05em; }.guide-dialog p { color: #5e615e; line-height: 1.6; }
-@media (max-width: 980px) { .game-layout { grid-template-columns: 180px minmax(0, 1fr); }.score-panel { grid-column: 1 / -1; border-left: 0; border-top: 1px solid #292e32; display: grid; grid-template-columns: 1fr 1fr 1.6fr; gap: 24px; }.stat-grid { margin: 0; }.timer strong { font-size: 34px; } }
-@media (max-width: 700px) { .minimal-header { padding: 0 18px; }.minimal-header nav > button { display: none; }.game-layout { display: block; }.mission-nav { padding: 16px; overflow-x: auto; display: flex; gap: 4px; border-right: 0; border-bottom: 1px solid #292e32; }.mission-nav .section-label { display: none; }.mission-nav button { width: auto; white-space: nowrap; border-left: 0; border-bottom: 2px solid transparent; }.mission-nav button.active { border-left: 0; border-bottom-color: #e8eced; }.mission-main { padding: 18px; }.brief-card { padding: 24px; }.brief-card ol { display: block; }.brief-card li { margin: 8px 0; }.score-panel { display: block; padding: 22px 18px; }.stat-grid { margin: 20px 0; }.leaderboard { margin-top: 22px; } }
+/* ---------------------------------------------------------------------------
+   TermSprint — Carbon Console.
 
-/* Real-terminal UI (xterm) and the lesson checklist. Replaces the old
-   .transcript-line / .terminal-output styling, which described a React-rendered
-   list of lines that no longer exists. */
-.xterm-host { height: min(52vh, 460px); padding: 10px 12px; background: #121518; }
+   One rule outranks everything else in here: the page is an ordinary document
+   that scrolls. Nothing is pinned to the viewport, nothing clips its overflow,
+   and no pane gets a fixed height. The stylesheet this replaces built the whole
+   layout out of a `min-height: calc(100vh - 72px)` three-column grid with the
+   terminal sized at `min(52vh, 460px)`, which on a phone left the screen with
+   no page around the terminal to drag — so the app looked frozen.
+
+   Layout is one column by default and grows a right rail at 1000px. Every
+   horizontal row of controls either wraps or scrolls sideways on its own.
+   --------------------------------------------------------------------------- */
+
+:root {
+  --bg: #0e1013;
+  --panel: #16191d;
+  --panel-2: #1b1f24;
+  --line: #262b31;
+  --text: #e6e9ec;
+  --muted: #8f989f;
+  --green: #9ec7ac;
+  --amber: #ddc48a;
+  --red: #ef9696;
+  --mono: 'DM Mono', ui-monospace, SFMono-Regular, monospace;
+  font-family: Manrope, system-ui, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); overflow-x: hidden; }
+h1, h2, p, dl, dd { margin: 0; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; background: transparent; border: 0; }
+:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+
+.section-label { color: var(--muted); font: 11px var(--mono); letter-spacing: .12em; }
+.button-primary { display: inline-flex; align-items: center; gap: 8px; padding: 12px 16px; border-radius: 8px; background: #e8eced; color: #101214; font-size: 12px; font-weight: 800; letter-spacing: .07em; }
+.button-primary:disabled { opacity: .5; cursor: default; }
+
+/* --- app frame ----------------------------------------------------------- */
+.minimal-app { min-height: 100%; }
+.minimal-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.minimal-header strong, .wordmark { display: block; font-size: 14px; font-weight: 800; letter-spacing: .16em; }
+.minimal-header > div span { color: var(--muted); font-size: 11px; }
+.minimal-header nav { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+.minimal-header nav > button { color: var(--muted); font-size: 12px; text-decoration: underline; }
+.account { display: flex; align-items: center; gap: 9px; color: var(--text); font-size: 12px; }
+.account button { display: grid; place-items: center; color: var(--muted); }
+
+/* --- layout -------------------------------------------------------------- */
+.game-layout { max-width: 1180px; margin: 0 auto; padding: 18px; display: grid; gap: 16px; }
+.chapter-strip { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
+.chapter-strip button { flex: 0 0 auto; display: inline-flex; align-items: baseline; gap: 8px; padding: 9px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--muted); font-size: 12px; white-space: nowrap; }
+.chapter-strip button.active { background: #e8eced; border-color: #e8eced; color: #101214; }
+.chapter-strip b { font: 10px var(--mono); opacity: .7; }
+.game-grid { display: grid; gap: 16px; align-items: start; }
+.mission-main { min-width: 0; display: grid; gap: 14px; }
+.mission-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.mission-tabs button { min-width: 36px; padding: 7px 9px; display: inline-flex; justify-content: center; border: 1px solid var(--line); border-radius: 7px; color: var(--muted); font: 11px var(--mono); }
+.mission-tabs button.active { background: #e8eced; border-color: #e8eced; color: #101214; }
+
+/* --- the lesson brief ---------------------------------------------------- */
+.brief-card { display: grid; gap: 13px; padding: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.brief-top { display: flex; flex-wrap: wrap; gap: 8px 14px; justify-content: space-between; color: var(--muted); font: 11px var(--mono); }
+.brief-top i { font-style: normal; text-transform: uppercase; }
+.brief-card h1 { font-size: clamp(24px, 5vw, 34px); line-height: 1.12; letter-spacing: -.03em; }
+.brief-card .concept { color: #bcc4ca; font-size: 15px; line-height: 1.7; }
+.command-gloss { display: grid; gap: 8px; padding: 14px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel-2); }
+.command-gloss div { display: flex; flex-wrap: wrap; gap: 3px 10px; align-items: baseline; }
+.command-gloss dt { color: var(--green); font: 12px var(--mono); }
+.command-gloss dd { color: var(--muted); font-size: 13px; }
+.brief-card .task { padding: 12px 14px; border-left: 2px solid var(--green); border-radius: 0 8px 8px 0; background: var(--panel-2); font-size: 14px; line-height: 1.65; }
+.hint-text { display: flex; gap: 8px; align-items: flex-start; color: var(--amber); font-size: 13px; line-height: 1.6; }
+.hint-link { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12px; text-align: left; }
+.hint-link:disabled { opacity: .45; cursor: default; }
+
+/* --- the real terminal --------------------------------------------------- */
+.terminal-card { border: 1px solid var(--line); border-radius: 12px; background: #121518; overflow: hidden; }
+.terminal-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--line); color: var(--muted); font: 11px var(--mono); }
+.terminal-bar button { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font: inherit; }
+/* Bounded, never viewport-filling: there has to be page left over to scroll. */
+.xterm-host { height: clamp(220px, 40vh, 400px); padding: 8px 10px; }
 .xterm-host .xterm { height: 100%; }
-.key-bar { display: flex; gap: 6px; overflow-x: auto; padding: 8px 10px; border-top: 1px solid #2e3438; background: #15181b; }
-.key-bar button { flex: 0 0 auto; min-width: 40px; padding: 8px 10px; border: 1px solid #2e3438; border-radius: 7px; background: #1b1f23; color: #c6ced3; font: 12px 'DM Mono', monospace; }
-.key-bar button.held { background: #e8eced; color: #101214; border-color: #e8eced; }
-.check-row { display: flex; align-items: center; gap: 14px; margin-top: 14px; flex-wrap: wrap; }
-.check-row .button-primary { margin-top: 0; }
-.check-row span { color: #8d979f; font: 11px 'DM Mono', monospace; letter-spacing: .08em; }
-.vm-state { margin-top: 18px; padding: 26px; border: 1px solid #2e3438; border-radius: 10px; background: #121518; }
-.vm-state b { display: block; font-size: 15px; margin-bottom: 8px; }
-.vm-state p { margin: 0; color: #9fa7ad; font-size: 13px; line-height: 1.7; }
-.brief-card .concept { color: #c2c9ce; line-height: 1.75; }
-.command-gloss { display: grid; gap: 6px; margin: 16px 0; padding: 14px; border: 1px solid #262b2f; border-radius: 9px; background: #14171a; }
-.command-gloss div { display: flex; gap: 10px; align-items: baseline; }
-.command-gloss dt { flex: 0 0 auto; color: #9ec7ac; font: 12px 'DM Mono', monospace; }
-.command-gloss dd { margin: 0; color: #98a1a8; font-size: 12.5px; }
-.brief-card .task { padding: 12px 14px; border-left: 2px solid #819b8d; background: #14181a; color: #dbe1e4; line-height: 1.7; }
-.hint-text { display: flex; gap: 8px; align-items: flex-start; color: #ddc48a; font-size: 12.5px; line-height: 1.65; }
-.checklist { display: grid; gap: 9px; margin-bottom: 20px; }
-.checklist .check { display: flex; gap: 9px; align-items: flex-start; color: #8d979f; font-size: 12.5px; line-height: 1.5; }
-.checklist .check i { display: grid; place-items: center; width: 18px; height: 18px; flex: 0 0 auto; border: 1px solid #2e3438; border-radius: 5px; color: #5f686e; }
-.checklist .check.done { color: #dbe1e4; }
-.checklist .check.done i { border-color: #9ec7ac; color: #9ec7ac; }
+.key-bar { display: flex; gap: 6px; overflow-x: auto; padding: 8px 10px; border-top: 1px solid var(--line); background: #15181b; }
+.key-bar button { flex: 0 0 auto; min-width: 42px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel-2); color: #c6ced3; font: 12px var(--mono); }
+.key-bar button.held { background: #e8eced; border-color: #e8eced; color: #101214; }
+.check-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.check-row span { color: var(--muted); font: 11px var(--mono); letter-spacing: .06em; }
+.vm-state { padding: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.vm-state b { display: block; margin-bottom: 6px; font-size: 15px; }
+.vm-state p { color: var(--muted); font-size: 13px; line-height: 1.7; }
+.vm-state .button-primary { margin-top: 14px; }
+.outcome { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px 16px; border: 1px solid #294d3b; border-radius: 10px; background: #16251f; }
+.outcome.failed { background: #2b1d1d; border-color: #563434; }
+.outcome > span { display: grid; place-items: center; color: var(--green); }
+.outcome b { font-size: 13px; }
+.outcome p { margin-top: 3px; color: #a9b5af; font-size: 12px; line-height: 1.55; }
+.outcome button { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; color: #edf0ee; font: 11px var(--mono); }
+
+/* --- the right rail (checklist, clock, board) ----------------------------- */
+.score-panel { display: grid; gap: 18px; padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.checklist { display: grid; gap: 9px; }
+.checklist .check { display: flex; gap: 9px; align-items: flex-start; color: var(--muted); font-size: 13px; line-height: 1.45; }
+.checklist .check i { flex: 0 0 auto; display: grid; place-items: center; width: 18px; height: 18px; border: 1px solid var(--line); border-radius: 5px; color: #5f686e; }
+.checklist .check.done { color: var(--text); }
+.checklist .check.done i { border-color: var(--green); color: var(--green); }
+.timer strong { display: block; margin: 6px 0; font: 34px var(--mono); letter-spacing: -.05em; }
+.timer > div { height: 4px; border-radius: 2px; background: #2c3236; overflow: hidden; }
+.timer i { display: block; height: 100%; background: #e9ecef; }
+.stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.stat-grid div { padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
+.stat-grid span { display: block; color: var(--muted); font-size: 10px; letter-spacing: .08em; }
+.stat-grid b { display: block; margin-top: 5px; font-size: 20px; }
+
+.leader-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-bottom: 9px; border-bottom: 1px solid var(--line); }
+.leader-heading .section-label { display: inline-flex; align-items: center; gap: 6px; }
+.leader-heading > span:last-child { color: var(--muted); font: 10px var(--mono); }
+.leader-row { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 10px 0; border-bottom: 1px solid #22272b; font-size: 12px; }
+.leader-row span { color: var(--muted); font: 11px var(--mono); }
+.leader-row b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.leader-row strong { font: 12px var(--mono); }
+.leaderboard p { margin-top: 12px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+
+/* --- the sign-in dialog --------------------------------------------------- */
+/* The backdrop scrolls and the card is centred with auto margins rather than
+   `place-items: center`, which clips a card taller than the viewport — which is
+   what a phone with the soft keyboard open always is. */
+.dialog-backdrop { position: fixed; inset: 0; z-index: 50; display: flex; justify-content: center; padding: 18px; background: rgba(0, 0, 0, .72); overflow-y: auto; }
+.login-card { width: min(440px, 100%); margin: auto; padding: 26px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); }
+.login-eyebrow { display: block; margin-top: 16px; color: var(--muted); font: 11px var(--mono); letter-spacing: .12em; }
+.login-card h1 { margin: 10px 0 8px; font-size: clamp(24px, 6vw, 32px); line-height: 1.12; letter-spacing: -.03em; }
+.login-card p { color: var(--muted); font-size: 13px; line-height: 1.65; }
+.login-card label { display: grid; gap: 6px; margin-top: 14px; color: var(--muted); font: 10px var(--mono); letter-spacing: .1em; }
+/* 16px, so iOS Safari does not zoom the page in when the field takes focus. */
+.login-card input { width: 100%; padding: 12px; border: 1px solid #343b40; border-radius: 8px; background: var(--bg); color: var(--text); outline: 0; font: 16px Manrope, sans-serif; letter-spacing: normal; }
+.login-card input:focus { border-color: var(--green); }
+.login-card .button-primary { width: 100%; justify-content: center; margin-top: 18px; }
+.auth-switch { display: block; width: 100%; margin-top: 14px; color: var(--muted); font-size: 12px; text-decoration: underline; }
+.form-error { margin-top: 14px; color: var(--red); font-size: 12px; }
+
+/* --- breakpoints --------------------------------------------------------- */
+@media (min-width: 1000px) {
+  .game-layout { padding: 22px 24px 48px; }
+  .game-grid { grid-template-columns: minmax(0, 1fr) 290px; }
+  /* Sticky, not fixed: the rail rides along but the page still owns the scroll. */
+  .score-panel { position: sticky; top: 22px; }
+  .brief-card { padding: 26px; }
+}
+@media (max-width: 560px) {
+  .minimal-header { padding: 12px 14px; }
+  .minimal-header > div span { display: none; }
+  .game-layout { padding: 14px 12px 32px; }
+  .brief-card, .score-panel, .vm-state { padding: 16px; }
+  .xterm-host { height: clamp(200px, 36vh, 320px); }
+  .stat-grid { grid-template-columns: 1fr; }
+}

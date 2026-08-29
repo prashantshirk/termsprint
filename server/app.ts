@@ -106,7 +106,31 @@ function setSessionCookie(res: express.Response, token: string) {
 
 export function createApp() {
   const app = express();
-  app.use(express.json());
+
+  /* Vercel's Node runtime parses the request body itself and hands the function
+     an already-populated `req.body`, leaving the stream exhausted. Running
+     body-parser over that yields `{}`, which is why a login that works locally
+     can answer "Username and password required" in production. So: only parse
+     when nothing has parsed it yet, and accept a pre-parsed string too. */
+  const parseJson = express.json();
+  app.use((req, res, next) => {
+    const pre = (req as { body?: unknown }).body;
+    const raw = Buffer.isBuffer(pre) ? pre.toString("utf8") : typeof pre === "string" ? pre : null;
+    if (raw !== null) {
+      if (!raw.length) {
+        req.body = {};
+        return next();
+      }
+      try {
+        req.body = JSON.parse(raw);
+        return next();
+      } catch {
+        return res.status(400).json({ error: "Malformed JSON body" });
+      }
+    }
+    if (pre && typeof pre === "object") return next();
+    parseJson(req, res, next);
+  });
   app.use(cookieParser());
 
   // -------------------------------------------------------------------------
@@ -239,6 +263,16 @@ export function createApp() {
       res.status(500).json({ error: "Server error" });
     }
   });
+
+  /* The client does `await res.json()` on every response, so an HTML error page
+     reaches it as "Unexpected token '<'" rather than the actual reason. Keep the
+     API answering JSON all the way down, stack traces included. */
+  app.use("/api", (_req, res) => res.status(404).json({ error: "Not found" }));
+  app.use(((err, _req, res, _next) => {
+    const status = typeof err?.status === "number" ? err.status : 500;
+    if (status >= 500) console.error("[Unhandled]", err);
+    res.status(status).json({ error: status === 400 ? "Malformed request" : "Server error" });
+  }) as express.ErrorRequestHandler);
 
   return app;
 }

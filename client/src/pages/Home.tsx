@@ -267,15 +267,15 @@ export default function Home() {
         </nav>
       </header>
       <main className="game-layout">
-        <aside className="mission-nav">
-          <span className="section-label">CHAPTERS</span>
+        <nav className="chapter-strip" aria-label="Chapters">
           {CHAPTERS.map((entry) => (
             <button key={entry.id} className={chapter === entry.id ? "active" : ""} onClick={() => setChapter(entry.id)}>
               {entry.number} {entry.label}
               <b>{lessonsInChapter(entry.id).filter((item) => completed.includes(item.id)).length}/{lessonsInChapter(entry.id).length}</b>
             </button>
           ))}
-        </aside>
+        </nav>
+        <div className="game-grid">
         <section className="mission-main">
           <div className="mission-tabs">
             {visible.map((item, index) => (
@@ -421,6 +421,7 @@ export default function Home() {
             )}
           </div>
         </aside>
+        </div>
       </main>
       {showLogin && (
         <LoginDialog
