@@ -83,5 +83,9 @@ pnpm build && pnpm browser:smoke   # the built app, in real Chrome
 
 VM assets (`client/public/vm/`) are multi-megabyte binaries: gitignored, and
 fetched from pinned upstream URLs by `scripts/fetch-vm-assets.mjs`, which `build`
-runs first. Vercel serves them as static files with a one-year immutable cache;
-see `vercel.json`.
+runs first. `vercel.json` serves them with a one-year immutable cache — they
+never change under a given name, and without it every learner re-downloads ~12MB
+per visit — and pins two content types: `v86.wasm` must be `application/wasm` or
+streaming compilation refuses it, and `libv86.mjs` is loaded by a runtime
+`import()` so it needs a JS module type. Note that `vercel.json` rejects unknown
+keys, `"//"` comments included, which is why those reasons live here.
