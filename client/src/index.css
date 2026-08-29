@@ -11,8 +11,9 @@
    terminal sized at `min(52vh, 460px)`, which on a phone left the screen with
    no page around the terminal to drag — so the app looked frozen.
 
-   Layout is one column by default and grows a right rail at 1000px. Every
-   horizontal row of controls either wraps or scrolls sideways on its own.
+   Layout is one column by default. At 1000px it splits into two: the lesson brief
+   on the left, the terminal and the scorecard on the right. Every horizontal row
+   of controls either wraps or scrolls sideways on its own.
    --------------------------------------------------------------------------- */
 
 :root {
@@ -45,21 +46,28 @@ button { cursor: pointer; background: transparent; border: 0; }
 /* --- app frame ----------------------------------------------------------- */
 .minimal-app { min-height: 100%; }
 .minimal-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
-.minimal-header strong, .wordmark { display: block; font-size: 14px; font-weight: 800; letter-spacing: .16em; }
-.minimal-header > div span { color: var(--muted); font-size: 11px; }
-.minimal-header nav { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
-.minimal-header nav > button { color: var(--muted); font-size: 12px; text-decoration: underline; }
+.brand-block { display: grid; gap: 4px; }
+.brand-block > span { color: var(--muted); font-size: 11px; }
+.brand { display: flex; align-items: center; gap: 9px; }
+/* The mark: a bracketed prompt rather than a bare word, so the product reads as a
+   terminal at a glance and still reads as something at favicon size. */
+.brand-mark { flex: 0 0 auto; display: grid; place-items: center; width: 27px; height: 27px; border: 1px solid #35543f; border-radius: 8px; background: linear-gradient(150deg, #2b4436, #18261e); color: var(--green); }
+.wordmark { display: block; font-size: 15px; font-weight: 800; letter-spacing: .16em; }
+.wordmark i { font-style: normal; color: var(--green); }
+.minimal-header nav { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.nav-link { display: inline-flex; align-items: center; gap: 7px; padding: 7px 13px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: #c6ced3; font-size: 12px; }
+.nav-link:hover { border-color: #3d4750; color: var(--text); }
 .account { display: flex; align-items: center; gap: 9px; color: var(--text); font-size: 12px; }
 .account button { display: grid; place-items: center; color: var(--muted); }
 
 /* --- layout -------------------------------------------------------------- */
-.game-layout { max-width: 1180px; margin: 0 auto; padding: 18px; display: grid; gap: 16px; }
+.game-layout { max-width: 1400px; margin: 0 auto; padding: 18px; display: grid; gap: 16px; }
 .chapter-strip { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
 .chapter-strip button { flex: 0 0 auto; display: inline-flex; align-items: baseline; gap: 8px; padding: 9px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--muted); font-size: 12px; white-space: nowrap; }
 .chapter-strip button.active { background: #e8eced; border-color: #e8eced; color: #101214; }
 .chapter-strip b { font: 10px var(--mono); opacity: .7; }
 .game-grid { display: grid; gap: 16px; align-items: start; }
-.mission-main { min-width: 0; display: grid; gap: 14px; }
+.brief-column, .work-column { min-width: 0; display: grid; gap: 14px; align-content: start; }
 .mission-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
 .mission-tabs button { min-width: 36px; padding: 7px 9px; display: inline-flex; justify-content: center; border: 1px solid var(--line); border-radius: 7px; color: var(--muted); font: 11px var(--mono); }
 .mission-tabs button.active { background: #e8eced; border-color: #e8eced; color: #101214; }
@@ -102,7 +110,7 @@ button { cursor: pointer; background: transparent; border: 0; }
 .outcome p { margin-top: 3px; color: #a9b5af; font-size: 12px; line-height: 1.55; }
 .outcome button { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; color: #edf0ee; font: 11px var(--mono); }
 
-/* --- the right rail (checklist, clock, board) ----------------------------- */
+/* --- the scorecard under the terminal, and the board dialog ---------------- */
 .score-panel { display: grid; gap: 18px; padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
 .checklist { display: grid; gap: 9px; }
 .checklist .check { display: flex; gap: 9px; align-items: flex-start; color: var(--muted); font-size: 13px; line-height: 1.45; }
@@ -126,12 +134,18 @@ button { cursor: pointer; background: transparent; border: 0; }
 .leader-row strong { font: 12px var(--mono); }
 .leaderboard p { margin-top: 12px; color: var(--muted); font-size: 12px; line-height: 1.5; }
 
-/* --- the sign-in dialog --------------------------------------------------- */
-/* The backdrop scrolls and the card is centred with auto margins rather than
-   `place-items: center`, which clips a card taller than the viewport — which is
-   what a phone with the soft keyboard open always is. */
+/* --- the sign-in wall ----------------------------------------------------- */
+/* A page, not an overlay: there is no anonymous mode, so nothing sits behind it.
+   Centred with auto margins rather than `place-items: center`, which clips a card
+   taller than the viewport — which is what a phone with the keyboard open is. */
+.login-screen { min-height: 100vh; min-height: 100svh; display: flex; justify-content: center; padding: 24px 18px 40px; }
+.login-screen .login-card { margin: auto; }
+.login-card .brand { margin-bottom: 2px; }
+/* The backdrop scrolls, for the same reason. */
 .dialog-backdrop { position: fixed; inset: 0; z-index: 50; display: flex; justify-content: center; padding: 18px; background: rgba(0, 0, 0, .72); overflow-y: auto; }
-.login-card { width: min(440px, 100%); margin: auto; padding: 26px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); }
+.login-card, .board-card { width: min(440px, 100%); margin: auto; padding: 26px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); }
+.board-card { display: grid; gap: 16px; }
+.board-card .button-primary { justify-content: center; }
 .login-eyebrow { display: block; margin-top: 16px; color: var(--muted); font: 11px var(--mono); letter-spacing: .12em; }
 .login-card h1 { margin: 10px 0 8px; font-size: clamp(24px, 6vw, 32px); line-height: 1.12; letter-spacing: -.03em; }
 .login-card p { color: var(--muted); font-size: 13px; line-height: 1.65; }
@@ -146,16 +160,21 @@ button { cursor: pointer; background: transparent; border: 0; }
 /* --- breakpoints --------------------------------------------------------- */
 @media (min-width: 1000px) {
   .game-layout { padding: 22px 24px 48px; }
-  .game-grid { grid-template-columns: minmax(0, 1fr) 290px; }
-  /* Sticky, not fixed: the rail rides along but the page still owns the scroll. */
-  .score-panel { position: sticky; top: 22px; }
+  /* The ask, made literal: problem statement on the left, the machine you solve
+     it on to the right, neither one under the other. */
+  .game-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .brief-card { padding: 26px; }
+  /* Taller here — with the brief beside it rather than above it there is room. */
+  .xterm-host { height: clamp(280px, 46vh, 470px); }
+}
+@media (min-width: 1360px) {
+  .game-grid { gap: 22px; grid-template-columns: minmax(0, 1.04fr) minmax(0, 1fr); }
 }
 @media (max-width: 560px) {
   .minimal-header { padding: 12px 14px; }
-  .minimal-header > div span { display: none; }
+  .brand-block > span { display: none; }
   .game-layout { padding: 14px 12px 32px; }
-  .brief-card, .score-panel, .vm-state { padding: 16px; }
+  .brief-card, .score-panel, .vm-state, .login-card, .board-card { padding: 16px; }
   .xterm-host { height: clamp(200px, 36vh, 320px); }
   .stat-grid { grid-template-columns: 1fr; }
 }

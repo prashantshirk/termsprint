@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Check, ChevronRight, Lightbulb, LogOut, RotateCcw, Trophy, UserRound, X } from "lucide-react";
+import { ArrowRight, Check, ChevronRight, Lightbulb, LogOut, RotateCcw, Terminal, Trophy, UserRound, X } from "lucide-react";
 import { CHAPTERS, LESSONS, chapterOf, lessonsInChapter, nextLesson } from "@/game/content";
 import type { Lesson } from "@/game/lesson";
 import { Grader, blankResults, isComplete, type CheckResult } from "@/game/grade";
@@ -40,9 +40,35 @@ function useAuth() {
   return { user, loading, isAuthenticated: !!user, logout, fetchUser };
 }
 
-/* No longer a wall in front of the game — this is a dialog you reach by choosing
-   to save your progress or open the leaderboard. */
-function LoginDialog({ onDone, onClose }: { onDone: () => void; onClose: () => void }) {
+function Wordmark() {
+  return (
+    <div className="brand">
+      <span className="brand-mark" aria-hidden="true">
+        <Terminal size={16} strokeWidth={2.5} />
+      </span>
+      <strong className="wordmark">
+        TERM<i>SPRINT</i>
+      </strong>
+    </div>
+  );
+}
+
+/* Shown only while /api/auth/me is in flight, so the login wall does not flash
+   up for a fraction of a second in front of someone who is already signed in. */
+function BootGate() {
+  return (
+    <div className="login-screen">
+      <div className="login-card">
+        <Wordmark />
+        <p className="login-eyebrow">CHECKING YOUR SESSION</p>
+      </div>
+    </div>
+  );
+}
+
+/* The wall in front of the game. A page rather than a dialog: a dialog needs
+   something behind it, and there is nothing behind it until you are signed in. */
+function LoginScreen({ onDone }: { onDone: () => void }) {
   const [mode, setMode] = useState<"login" | "register">("register");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -64,12 +90,12 @@ function LoginDialog({ onDone, onClose }: { onDone: () => void; onClose: () => v
   };
 
   return (
-    <div className="dialog-backdrop" onClick={onClose}>
-      <form className="login-card" onClick={(event) => event.stopPropagation()} onSubmit={submit}>
-        <div className="wordmark">TERMSPRINT</div>
-        <p className="login-eyebrow">SAVE YOUR PROGRESS</p>
-        <h1>{mode === "login" ? "Welcome back." : "Keep your points."}</h1>
-        <p>Your finished lessons are stored in this browser. An account carries them across devices and onto the leaderboard.</p>
+    <div className="login-screen">
+      <form className="login-card" onSubmit={submit}>
+        <Wordmark />
+        <p className="login-eyebrow">{mode === "login" ? "SIGN IN TO CONTINUE" : "CREATE YOUR ACCOUNT"}</p>
+        <h1>{mode === "login" ? "Welcome back." : "Learn Linux on real Linux."}</h1>
+        <p>A real Linux machine runs in your browser and grades what you actually do to it. Sign in first — your points, streak and place on the leaderboard are tied to your account.</p>
         <label>
           USERNAME
           <input value={username} onChange={(event) => setUsername(event.target.value)} minLength={3} maxLength={32} autoComplete="username" required />
@@ -89,8 +115,63 @@ function LoginDialog({ onDone, onClose }: { onDone: () => void; onClose: () => v
     </div>
   );
 }
+
+/* The board used to live in the right rail, where it competed with the checklist
+   for the space beside the terminal. It is reference material, not something you
+   watch while typing, so it moved behind a header button. */
+function LeaderboardDialog({ rows, mine, onClose }: { rows: LeaderboardEntry[]; mine: PlayerStats | null; onClose: () => void }) {
+  return (
+    <div className="dialog-backdrop" onClick={onClose}>
+      <div className="board-card" onClick={(event) => event.stopPropagation()}>
+        <div className="leader-heading">
+          <span className="section-label">
+            <Trophy size={14} /> LEADERBOARD
+          </span>
+          <span>POINTS</span>
+        </div>
+        <div className="leaderboard">
+          {rows.length ? (
+            rows.map((entry, index) => (
+              <div className="leader-row" key={entry.userId}>
+                <span>{String(index + 1).padStart(2, "0")}</span>
+                <b>{entry.name || "Operator"}</b>
+                <strong>{entry.totalScore}</strong>
+              </div>
+            ))
+          ) : (
+            <p>Be the first player on the board.</p>
+          )}
+        </div>
+        {mine && (
+          <div className="stat-grid">
+            <div>
+              <span>YOUR TOTAL</span>
+              <b>{mine.totalScore}</b>
+            </div>
+            <div>
+              <span>LESSONS DONE</span>
+              <b>{mine.completedMissions}</b>
+            </div>
+          </div>
+        )}
+        <button className="button-primary" onClick={onClose}>
+          CLOSE
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/* The gate. Nothing below it mounts until there is a session, which also means an
+   anonymous visitor never starts the multi-megabyte VM download. */
 export default function Home() {
-  const { user, isAuthenticated, logout, fetchUser } = useAuth();
+  const { user, loading, logout, fetchUser } = useAuth();
+  if (loading) return <BootGate />;
+  if (!user) return <LoginScreen onDone={fetchUser} />;
+  return <Game user={user} logout={logout} />;
+}
+
+function Game({ user, logout }: { user: User; logout: () => Promise<void> }) {
   const { vm, phase, progress, error, retry } = useVm();
 
   const [lesson, setLesson] = useState<Lesson>(LESSONS[0]);
@@ -101,7 +182,7 @@ export default function Home() {
   const [score, setScore] = useState(0);
   const [completed, setCompleted] = useState<string[]>(() => loadCompleted());
   const [chapter, setChapter] = useState(CHAPTERS[0].id);
-  const [showLogin, setShowLogin] = useState(false);
+  const [showBoard, setShowBoard] = useState(false);
   const [checking, setChecking] = useState(false);
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [myStats, setMyStats] = useState<PlayerStats | null>(null);
@@ -141,8 +222,8 @@ export default function Home() {
 
   useEffect(() => {
     void fetchLeaderboard();
-    if (isAuthenticated) void fetchMyStats();
-  }, [isAuthenticated]);
+    void fetchMyStats();
+  }, []);
 
   const solve = async () => {
     setStatus("solved");
@@ -153,7 +234,6 @@ export default function Home() {
       saveCompleted(next);
       return next;
     });
-    if (!isAuthenticated) return;
     try {
       await api.post("/api/leaderboard/record", {
         missionId: lessonRef.current.id,
@@ -245,25 +325,31 @@ export default function Home() {
   return (
     <div className="minimal-app">
       <header className="minimal-header">
-        <div>
-          <strong>TERMSPRINT</strong>
+        <div className="brand-block">
+          <Wordmark />
           <span>Learn Linux on real Linux, in your browser</span>
         </div>
         <nav>
           <span className="section-label">
             {completed.length}/{LESSONS.length} DONE
           </span>
-          {isAuthenticated ? (
-            <div className="account">
-              <UserRound size={15} />
-              <span>{user?.username || "Operator"}</span>
-              <button aria-label="Log out" onClick={() => void logout()}>
-                <LogOut size={15} />
-              </button>
-            </div>
-          ) : (
-            <button onClick={() => setShowLogin(true)}>Save progress</button>
-          )}
+          <button
+            className="nav-link"
+            onClick={() => {
+              setShowBoard(true);
+              void fetchLeaderboard();
+              void fetchMyStats();
+            }}
+          >
+            <Trophy size={14} /> Leaderboard
+          </button>
+          <div className="account">
+            <UserRound size={15} />
+            <span>{user.username || "Operator"}</span>
+            <button aria-label="Log out" onClick={() => void logout()}>
+              <LogOut size={15} />
+            </button>
+          </div>
         </nav>
       </header>
       <main className="game-layout">
@@ -276,7 +362,9 @@ export default function Home() {
           ))}
         </nav>
         <div className="game-grid">
-        <section className="mission-main">
+        {/* Two boxes, one beside the other once there is room: the problem
+            statement on the left, the machine you solve it on to the right. */}
+        <section className="brief-column">
           <div className="mission-tabs">
             {visible.map((item, index) => (
               <button key={item.id} className={item.id === lesson.id ? "active" : ""} onClick={() => setLesson(item)}>
@@ -316,6 +404,8 @@ export default function Home() {
               {hints >= lesson.hints.length ? "No hints left" : `Reveal hint ${hints + 1} of ${lesson.hints.length} (−15%)`}
             </button>
           </article>
+        </section>
+        <section className="work-column">
           {!support.ok ? (
             <div className="vm-state">
               <b>The terminal cannot run on this device</b>
@@ -371,7 +461,6 @@ export default function Home() {
               )}
             </div>
           )}
-        </section>
         <aside className="score-panel">
           <div className="checklist">
             <span className="section-label">WHAT COUNTS AS DONE</span>
@@ -397,41 +486,15 @@ export default function Home() {
               <b>{score}</b>
             </div>
             <div>
-              <span>{isAuthenticated ? "YOUR TOTAL" : "SAVED HERE"}</span>
-              <b>{isAuthenticated ? (myStats?.totalScore ?? 0) : completed.length}</b>
+              <span>YOUR TOTAL</span>
+              <b>{myStats?.totalScore ?? 0}</b>
             </div>
-          </div>
-          <div className="leaderboard">
-            <div className="leader-heading">
-              <span className="section-label">
-                <Trophy size={14} /> LEADERBOARD
-              </span>
-              <span>POINTS</span>
-            </div>
-            {leaderboard.length ? (
-              leaderboard.map((entry, index) => (
-                <div className="leader-row" key={entry.userId}>
-                  <span>{String(index + 1).padStart(2, "0")}</span>
-                  <b>{entry.name || "Operator"}</b>
-                  <strong>{entry.totalScore}</strong>
-                </div>
-              ))
-            ) : (
-              <p>Be the first player on the board.</p>
-            )}
           </div>
         </aside>
+        </section>
         </div>
       </main>
-      {showLogin && (
-        <LoginDialog
-          onClose={() => setShowLogin(false)}
-          onDone={() => {
-            setShowLogin(false);
-            void fetchUser();
-          }}
-        />
-      )}
+      {showBoard && <LeaderboardDialog rows={leaderboard} mine={myStats} onClose={() => setShowBoard(false)} />}
     </div>
   );
 }

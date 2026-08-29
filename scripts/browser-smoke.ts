@@ -31,10 +31,14 @@ const fail = (detail: string) => {
 };
 
 const app = express();
-/* The page asks who is logged in on mount; answer honestly so it renders the
-   play-before-signup path rather than waiting on a hanging request. */
-app.get("/api/auth/me", (_req, res) => res.status(401).json({ user: null }));
-app.get("/api/leaderboard", (_req, res) => res.json({ leaderboard: [] }));
+/* Signing in is mandatory, so the page is gated on this answer. The stub starts
+   out logged-out to prove the wall is really there, then flips so the rest of the
+   run can get at the game. */
+let signedIn = false;
+app.get("/api/auth/me", (_req, res) => (signedIn ? res.json({ id: 1, username: "smoke" }) : res.json(null)));
+app.get("/api/leaderboard", (_req, res) => res.json([]));
+app.get("/api/leaderboard/me", (_req, res) => res.json({ totalScore: 0, completedMissions: 0, bestScore: 0 }));
+app.post("/api/leaderboard/record", (_req, res) => res.json({ totalScore: 0, completedMissions: 1, bestScore: 0 }));
 app.use(express.static(dist));
 const server = app.listen(PORT);
 
@@ -61,10 +65,32 @@ try {
   console.log(`[smoke] serving ${path.relative(root, dist)} on :${PORT}`);
   await page.goto(`http://localhost:${PORT}/`, { waitUntil: "domcontentloaded" });
 
-  /* Nothing about the lesson should wait on an account. */
+  /* The wall: with no session, the game must not be reachable at all — and the
+     VM must not have started downloading behind it either. */
   const first = LESSONS[0];
+  await page.locator(".login-screen input[type=password]").waitFor({ timeout: 20000 });
+  if (await page.locator(".brief-card").count()) fail("the lesson rendered for a signed-out visitor");
+  if (await page.locator(".xterm-host").count()) fail("the VM mounted for a signed-out visitor");
+  console.log("  signed out — login wall shown, game not mounted");
+
+  signedIn = true;
+  await page.reload({ waitUntil: "domcontentloaded" });
   await page.getByRole("heading", { name: first.title }).waitFor({ timeout: 20000 });
-  if (await page.locator("input[type=password]").count()) fail("a login form is blocking the first lesson");
+  if (await page.locator("input[type=password]").count()) fail("the login form is still up after signing in");
+
+  /* Both boxes side by side, not stacked: same top edge, brief left of terminal. */
+  const brief = await page.locator(".brief-card").boundingBox();
+  const term = await page.locator(".terminal-card, .vm-state").first().boundingBox();
+  if (!brief || !term) fail("could not measure the brief and terminal boxes");
+  else if (term.x < brief.x + brief.width - 4) fail(`the terminal is not beside the brief (brief ends at ${Math.round(brief.x + brief.width)}, terminal starts at ${Math.round(term.x)})`);
+  else console.log(`  side by side — brief ${Math.round(brief.width)}px at x${Math.round(brief.x)}, terminal ${Math.round(term.width)}px at x${Math.round(term.x)}`);
+
+  /* The board moved out of the page and into the header. */
+  await page.getByRole("button", { name: "Leaderboard" }).click();
+  await page.locator(".board-card").waitFor({ timeout: 10000 });
+  await page.locator(".board-card").getByRole("button", { name: "CLOSE" }).click();
+  await page.locator(".board-card").waitFor({ state: "detached", timeout: 10000 });
+  console.log("  leaderboard opens from the header and closes");
 
   /* Boot is a real kernel boot plus a snapshot, so give it room. */
   await page.locator(".check-row").waitFor({ timeout: 240000 });
