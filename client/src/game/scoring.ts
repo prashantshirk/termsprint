@@ -1,9 +1,5 @@
 /* Carbon Console style: scoring is transparent telemetry—fast work matters, but the rules never hide the math. */
 
-export type ScoreEntry = { name: string; score: number; mission: string; time: string; date: string };
-
-const SCORE_KEY = "termsprint-scores";
-
 export function calculateScore(baseDifficulty: "EASY" | "MEDIUM" | "HARD", budget: number, remaining: number, hints: number) {
   const multiplier = baseDifficulty === "EASY" ? 1 : baseDifficulty === "MEDIUM" ? 1.5 : 2.5;
   const base = Math.floor(100 * multiplier);
@@ -13,25 +9,29 @@ export function calculateScore(baseDifficulty: "EASY" | "MEDIUM" | "HARD", budge
   return { base, raw, score: score + speedBonus, speedBonus };
 }
 
+/**
+ * Scores a lesson whether or not it is timed.
+ *
+ * The beginner chapters ship untimed on purpose — a countdown on top of "you
+ * have never used a terminal" teaches panic, not Linux — so those award the full
+ * base for the difficulty and are only reduced by hints. Timed lessons fall
+ * through to `calculateScore`, which would divide by a null budget.
+ */
+export function scoreLesson(
+  difficulty: "EASY" | "MEDIUM" | "HARD",
+  budget: number | null,
+  remaining: number,
+  hints: number,
+) {
+  if (budget !== null && budget > 0) return calculateScore(difficulty, budget, remaining, hints);
+  const multiplier = difficulty === "EASY" ? 1 : difficulty === "MEDIUM" ? 1.5 : 2.5;
+  const base = Math.floor(100 * multiplier);
+  return { base, raw: base, score: Math.max(0, Math.floor(base * (1 - hints * 0.15))), speedBonus: 0 };
+}
+
 export function formatSeconds(total: number) {
   const safe = Math.max(0, Math.ceil(total));
   const minutes = Math.floor(safe / 60).toString().padStart(2, "0");
   const seconds = (safe % 60).toString().padStart(2, "0");
   return `${minutes}:${seconds}`;
 }
-
-export function getScores(): ScoreEntry[] {
-  try {
-    const saved = JSON.parse(localStorage.getItem(SCORE_KEY) || "[]");
-    return Array.isArray(saved) ? saved : [];
-  } catch {
-    return [];
-  }
-}
-
-export function saveScore(entry: ScoreEntry) {
-  const next = [...getScores(), entry].sort((a, b) => b.score - a.score).slice(0, 10);
-  localStorage.setItem(SCORE_KEY, JSON.stringify(next));
-  return next;
-}
-

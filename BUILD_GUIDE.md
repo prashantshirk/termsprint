@@ -2,80 +2,86 @@
 
 ## What is working now
 
-TermSprint is a frontend-only Linux practice game. The player receives a
-mission from the journal, reads the field order, starts the countdown, and
-types Linux commands into a browser terminal. A virtual machine written in
-TypeScript holds an in-memory filesystem, mock users/groups, permissions,
-links, ACLs, attributes, and archive metadata. Mission validators inspect that
-state after every command and stop the run when the target state is reached.
+TermSprint boots a real 32-bit Linux in the browser with [v86](https://github.com/copy/v86)
+and teaches the shell in it. Every command the guest ships with works, including
+the ones no simulator would have: `find`, `less`, `vi`, `tar`, `ps`. A learner who
+wanders off the lesson is exploring a real machine rather than hitting
+`command not found`.
 
-The game does **not** run commands on the real computer. That is intentional:
-browser JavaScript should not receive unrestricted shell or root access. The
-simulator gives you the learning experience while keeping the site safe.
+Nothing runs on the real computer. The guest is an emulated CPU with its own
+kernel and its own disk, sandboxed by the browser, with no network. `rm -rf /`
+inside it costs a page reload.
 
-## Journal coverage
+Lessons are graded on the state of the guest, never on what was typed. That is
+the point of the whole arrangement: `test -d ~/lab` cannot tell whether the
+learner used `mkdir lab`, an absolute path, or `install -d`, and it should not
+care.
 
-| Journal area | In the simulator | Notes |
-|---|---|---|
-| Directory and file operations | Yes | `pwd`, `ls`, `cd`, `mkdir`, `touch`, `echo`, `cat`, `cp`, `mv`, `rm`, `rmdir` |
-| Redirection and text processing | Yes | Pipes, `>`, `>>`, `2>`, `grep`, regular expressions, `wc` |
-| Hardlinks and softlinks | Yes | Mock inodes make hardlink relationships visible |
-| Permissions and ownership | Yes | `chmod`, `chown`, `chgrp`, `ls -l` |
-| Users and groups | Yes, mocked | User/group files are represented inside the virtual machine |
-| ACL and extended attributes | Engine-ready | The shell supports the core mock commands; add missions as the pool grows |
-| Archive/compression workflows | Engine-ready | Tar/gzip/bzip2 metadata is simulated rather than written to disk |
-| VMware/RHEL installation | No | This needs a real virtual machine or a separate interactive lesson |
-| `su`, `sudo`, `passwd` | No | Intentionally excluded because they involve privileged access or credentials |
+## Content shape
+
+`client/src/game/content/` holds one module per chapter. A `Lesson` carries the
+teaching, not just the task:
+
+| Field | Purpose |
+| --- | --- |
+| `concept` | Two to four sentences of plain language, before anything is asked. Jargon gets defined where it first appears. |
+| `newCommands` | `{ name, gloss }` — a one-line gloss per command the lesson introduces. |
+| `task` | The goal as an outcome, never a list of commands to copy. |
+| `hints` | Three tiers: nudge, concept, near-answer. Each costs 15%. |
+| `setup` | Shell script seeded into the guest before the run, so a lesson can start from a realistic mess. |
+| `checks` | `{ label, script }` run in the guest, or `{ label, seen }` matched against the transcript. Labels are learner-facing and render as a live checklist. |
+| `debrief` | Shown on success: why this mattered. |
+| `timeBudget` | `null` for the beginner chapters. A countdown on top of "I have never opened a terminal" teaches panic, not Linux. |
+
+Two things the old shape had and this one deliberately drops: a `steps` array
+(it printed the answers for free) and a single `hint` (one flat penalty for the
+whole ladder).
+
+## Writing a lesson
+
+1. Add the object to its chapter module, in reading order — array order *is*
+   lesson order, so there is no second source of truth to desynchronise.
+2. Add a worked solution to `content/solutions.ts`, as the lines a learner would
+   type. `pnpm lesson:sweep` types them into the real guest and requires every
+   check to go green, so a lesson cannot ship unsolvable.
+3. Keep check scripts read-only (`test`, `grep -q`, `wc -l`, `cmp`). They run
+   every time output settles; one that writes would grade its own side effects.
+   The content lint fails the build on a mutating check.
+4. Never check the working directory. A shell's cwd is invisible from outside it,
+   and standing somewhere was never the objective.
+5. Prefer the property that matters over incidental detail: `stat -c %a` over
+   parsing `ls -l`, `grep -qx` over comparing whole files, `id -nG` over diffing
+   `/etc/group`. Valid unexpected routes must pass.
 
 ## Scoring
 
-Each mission has a time budget and a difficulty multiplier. The score is
-calculated from the remaining time:
+Timed lessons: `base = 100 × multiplier` (1 / 1.5 / 2.5 for easy / medium /
+hard), scaled by remaining time, minus 15% per hint, plus a 25-point bonus for a
+fast hintless finish. Untimed lessons score the base with the same hint penalty
+and no speed component. See `game/scoring.ts`.
 
-```text
-base = 100 × difficulty multiplier
-raw = floor(base × remaining seconds / budget seconds)
-score = floor(raw × (1 − 0.15 × hints used))
-```
+Progress lives in `localStorage` until there is an account to attach it to; the
+login wall is gone, so lesson one loads for a first-time visitor with no signup.
 
-Easy, medium, and hard missions use multipliers of `1`, `1.5`, and `2.5`.
-Finishing quickly without a hint can add a 25-point speed bonus. The top ten
-local scores are saved in `localStorage` and are intentionally not presented
-as a global leaderboard.
-
-## Core files
-
-`client/src/game/vfs.ts` is the virtual shell. It parses the supported command
-syntax, updates the virtual machine, and returns realistic terminal output.
-`client/src/game/missions.ts` contains the journal-derived mission pool and
-validators. `client/src/game/scoring.ts` contains timing, score, and local
-leaderboard helpers. `client/src/pages/Home.tsx` is the game frame and manages
-the active run, terminal transcript, timer, mission selection, and results.
-
-## How to extend the game
-
-To add a mission, create one object in `MISSIONS` with a unique id, chapter,
-difficulty, time budget, briefing, steps, hint, and validator. Seed any
-required input files at mission start by adding a small `prepare` hook later,
-or make the player create the files through the field order. Keep validators
-focused on final state, not on the exact command sequence; this rewards
-understanding rather than memorization.
-
-To support a real classroom leaderboard later, upgrade the project with a
-backend and database. Keep `VirtualMachine` as a client sandbox, send only a
-completed mission id, score, time, and a server-issued run id to the backend,
-and validate score submissions server-side. Never accept a client-provided
-score without checking the run.
+Score submission is still the weak point: `POST /api/leaderboard/record` accepts
+a client-supplied score. The fix is for the client to send `{ lessonId,
+durationSeconds, hintsUsed }` and a server-issued run token, and for the server
+to compute the score itself. Never accept a client-provided score without
+checking the run.
 
 ## Local development
 
 ```bash
 pnpm install
-pnpm dev
-pnpm check
-pnpm build
+pnpm dev              # port 3000
+pnpm check            # tsc
+pnpm test             # content lint + scoring
+pnpm vm:check         # the engine, in the real VM
+pnpm lesson:sweep     # every lesson, solved in the real VM
+pnpm build && pnpm browser:smoke   # the built app, in real Chrome
 ```
 
-Open the preview and use `?demo` to start a deterministic mission for visual
-verification. The game is ready to be published from the WebDev Management UI
-after a checkpoint is created.
+VM assets (`client/public/vm/`) are multi-megabyte binaries: gitignored, and
+fetched from pinned upstream URLs by `scripts/fetch-vm-assets.mjs`, which `build`
+runs first. Vercel serves them as static files with a one-year immutable cache;
+see `vercel.json`.

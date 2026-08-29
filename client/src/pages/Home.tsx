@@ -1,15 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Check, ChevronRight, Lightbulb, LogOut, Play, RotateCcw, Trophy, UserRound, X } from "lucide-react";
-import { MISSIONS, chapterOptions, type Mission } from "@/game/missions";
-import { VirtualMachine } from "@/game/vfs";
-import { calculateScore, formatSeconds } from "@/game/scoring";
+import { ArrowRight, Check, ChevronRight, Lightbulb, LogOut, RotateCcw, Trophy, UserRound, X } from "lucide-react";
+import { CHAPTERS, LESSONS, chapterOf, lessonsInChapter, nextLesson } from "@/game/content";
+import type { Lesson } from "@/game/lesson";
+import { Grader, blankResults, isComplete, type CheckResult } from "@/game/grade";
+import { loadCompleted, saveCompleted } from "@/game/progress";
+import { formatSeconds, scoreLesson } from "@/game/scoring";
+import { useVm, vmLikelySupported } from "@/hooks/useVm";
+import { VmTerminal } from "@/components/VmTerminal";
 import { api } from "@/lib/api";
 
-type TranscriptLine = { id: number; command?: string; output?: string; error?: boolean; system?: boolean };
-type RunStatus = "ready" | "active" | "success" | "failed";
 type User = { id: number; username: string; name?: string };
 type PlayerStats = { totalScore: number; completedMissions: number; bestScore: number };
 type LeaderboardEntry = { userId: string; name: string; totalScore: number };
+type LessonStatus = "preparing" | "active" | "solved" | "expired";
 
 function useAuth() {
   const [user, setUser] = useState<User | null>(null);
@@ -17,8 +20,7 @@ function useAuth() {
 
   const fetchUser = async () => {
     try {
-      const data = await api.get("/api/auth/me");
-      setUser(data);
+      setUser(await api.get("/api/auth/me"));
     } catch {
       setUser(null);
     } finally {
@@ -27,7 +29,7 @@ function useAuth() {
   };
 
   useEffect(() => {
-    fetchUser();
+    void fetchUser();
   }, []);
 
   const logout = async () => {
@@ -38,248 +40,396 @@ function useAuth() {
   return { user, loading, isAuthenticated: !!user, logout, fetchUser };
 }
 
-function LoginScreen({ onLogin }: { onLogin: () => void }) {
-  const [mode, setMode] = useState<"login" | "register">("login");
+/* No longer a wall in front of the game — this is a dialog you reach by choosing
+   to save your progress or open the leaderboard. */
+function LoginDialog({ onDone, onClose }: { onDone: () => void; onClose: () => void }) {
+  const [mode, setMode] = useState<"login" | "register">("register");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     setError("");
-    if (mode === "register" && password !== confirmPassword) {
-      setError("Passwords do not match");
-      return;
-    }
     setPending(true);
     try {
-      if (mode === "login") {
-        await api.post("/api/auth/login", { username, password });
-      } else {
-        await api.post("/api/auth/register", { username, password });
-      }
-      onLogin();
-    } catch (err: any) {
-      setError(err.message || "Failed to authenticate");
+      await api.post(mode === "login" ? "/api/auth/login" : "/api/auth/register", { username, password });
+      onDone();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to authenticate");
     } finally {
       setPending(false);
     }
   };
 
   return (
-    <main className="login-screen">
-      <form className="login-card" onSubmit={submit}>
+    <div className="dialog-backdrop" onClick={onClose}>
+      <form className="login-card" onClick={(event) => event.stopPropagation()} onSubmit={submit}>
         <div className="wordmark">TERMSPRINT</div>
-        <p className="login-eyebrow">LINUX TRAINING ARENA</p>
-        <h1>{mode === "login" ? "Welcome back." : "Create your account."}</h1>
-        <p>{mode === "login" ? "Log in to continue your mission record and leaderboard position." : "Pick a username and password to start saving your points."}</p>
-        <label>USERNAME
+        <p className="login-eyebrow">SAVE YOUR PROGRESS</p>
+        <h1>{mode === "login" ? "Welcome back." : "Keep your points."}</h1>
+        <p>Your finished lessons are stored in this browser. An account carries them across devices and onto the leaderboard.</p>
+        <label>
+          USERNAME
           <input value={username} onChange={(event) => setUsername(event.target.value)} minLength={3} maxLength={32} autoComplete="username" required />
         </label>
-        <label>PASSWORD
+        <label>
+          PASSWORD
           <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} minLength={6} maxLength={72} autoComplete={mode === "login" ? "current-password" : "new-password"} required />
         </label>
-        {mode === "register" && (
-          <label>CONFIRM PASSWORD
-            <input type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} minLength={6} maxLength={72} autoComplete="new-password" required />
-          </label>
-        )}
         {error && <div className="form-error">{error}</div>}
-        <button className="button-primary" disabled={pending}>{pending ? "PLEASE WAIT" : mode === "login" ? "LOG IN" : "CREATE ACCOUNT"} <ArrowRight size={16} /></button>
-        <button className="auth-switch" type="button" onClick={() => { setMode(mode === "login" ? "register" : "login"); setError(""); }}>{mode === "login" ? "New here? Create an account" : "Already have an account? Log in"}</button>
-        <small>Only your username and password are needed.</small>
+        <button className="button-primary" disabled={pending}>
+          {pending ? "PLEASE WAIT" : mode === "login" ? "LOG IN" : "CREATE ACCOUNT"} <ArrowRight size={16} />
+        </button>
+        <button className="auth-switch" type="button" onClick={() => { setMode(mode === "login" ? "register" : "login"); setError(""); }}>
+          {mode === "login" ? "New here? Create an account" : "Already have an account? Log in"}
+        </button>
       </form>
-    </main>
+    </div>
   );
 }
-
-function TerminalPanel({ vm, transcript, onCommand, disabled, onReset }: { vm: VirtualMachine; transcript: TranscriptLine[]; onCommand: (command: string) => void; disabled: boolean; onReset: () => void }) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [value, setValue] = useState("");
-  const [history, setHistory] = useState<string[]>([]);
-  const [historyIndex, setHistoryIndex] = useState(-1);
-  useEffect(() => { inputRef.current?.focus(); }, [disabled]);
-  const submit = () => { const command = value.trim(); if (!command || disabled) return; onCommand(command); setHistory((items) => [...items, command]); setHistoryIndex(-1); setValue(""); };
-  return (
-    <section className="terminal-card" onClick={() => inputRef.current?.focus()}>
-      <div className="terminal-bar">
-        <span>TERMINAL</span>
-        <button onClick={(event) => { event.stopPropagation(); onReset(); }}><RotateCcw size={14} /> RESET</button>
-      </div>
-      <div className="terminal-scroll">
-        {transcript.map((line) => (
-          <div className="transcript-line" key={`transcript-${line.id}`}>
-            {line.system ? <span className="terminal-system">{line.output}</span> : (
-              <>
-                {line.command && <div><b>operator</b><span className="terminal-path">:{vm.cwd.replace("/home/operator", "~")}$</span> {line.command}</div>}
-                {line.output && <pre className={line.error ? "terminal-error" : "terminal-output"}>{line.output}</pre>}
-              </>
-            )}
-          </div>
-        ))}
-        <div className="input-line">
-          <b>operator</b><span className="terminal-path">:{vm.cwd.replace("/home/operator", "~")}$</span>
-          <input ref={inputRef} value={value} onChange={(event) => setValue(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") submit(); if (event.key === "ArrowUp") { event.preventDefault(); const next = historyIndex < 0 ? history.length - 1 : Math.max(0, historyIndex - 1); setHistoryIndex(next); setValue(history[next] || ""); } if (event.key === "ArrowDown") { event.preventDefault(); const next = Math.min(history.length, historyIndex + 1); setHistoryIndex(next); setValue(history[next] || ""); } }} disabled={disabled} placeholder={disabled ? "MISSION CLOSED" : "enter command"} autoComplete="off" spellCheck={false} />
-        </div>
-      </div>
-    </section>
-  );
-}
-
 export default function Home() {
-  const { user, loading, isAuthenticated, logout, fetchUser } = useAuth();
-  
+  const { user, isAuthenticated, logout, fetchUser } = useAuth();
+  const { vm, phase, progress, error, retry } = useVm();
+
+  const [lesson, setLesson] = useState<Lesson>(LESSONS[0]);
+  const [status, setStatus] = useState<LessonStatus>("preparing");
+  const [results, setResults] = useState<CheckResult[]>(() => blankResults(LESSONS[0]));
+  const [hints, setHints] = useState(0);
+  const [remaining, setRemaining] = useState<number | null>(LESSONS[0].timeBudget);
+  const [score, setScore] = useState(0);
+  const [completed, setCompleted] = useState<string[]>(() => loadCompleted());
+  const [chapter, setChapter] = useState(CHAPTERS[0].id);
+  const [showLogin, setShowLogin] = useState(false);
+  const [checking, setChecking] = useState(false);
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [myStats, setMyStats] = useState<PlayerStats | null>(null);
 
+  const support = useMemo(() => vmLikelySupported(), []);
+  const visible = useMemo(() => lessonsInChapter(chapter), [chapter]);
+
+  /* Everything the grader callback needs, held in refs: the Grader is built once
+     per VM and would otherwise close over the first render's state forever. */
+  const onResults = useRef<(results: CheckResult[], lessonId: string) => void>(() => {});
+  const lessonRef = useRef(lesson);
+  const statusRef = useRef(status);
+  const hintsRef = useRef(hints);
+  const remainingRef = useRef(remaining);
+  lessonRef.current = lesson;
+  statusRef.current = status;
+  hintsRef.current = hints;
+  remainingRef.current = remaining;
+
+  const graderRef = useRef<Grader | null>(null);
+
   const fetchLeaderboard = async () => {
     try {
-      const data = await api.get("/api/leaderboard");
-      setLeaderboard(data);
-    } catch (e) {
-      console.error(e);
+      setLeaderboard(await api.get("/api/leaderboard"));
+    } catch {
+      /* The board is decoration; a lesson still works without it. */
     }
   };
 
   const fetchMyStats = async () => {
-    if (!isAuthenticated) return;
     try {
-      const data = await api.get("/api/leaderboard/me");
-      setMyStats(data);
-    } catch (e) {
-      console.error(e);
+      setMyStats(await api.get("/api/leaderboard/me"));
+    } catch {
+      setMyStats(null);
     }
   };
 
   useEffect(() => {
-    if (isAuthenticated) {
-      fetchLeaderboard();
-      fetchMyStats();
-    }
+    void fetchLeaderboard();
+    if (isAuthenticated) void fetchMyStats();
   }, [isAuthenticated]);
 
-  const [chapter, setChapter] = useState("all");
-  const [mission, setMission] = useState<Mission>(MISSIONS[0]);
-  const [vm, setVm] = useState(() => new VirtualMachine());
-  const [status, setStatus] = useState<RunStatus>("ready");
-  const [remaining, setRemaining] = useState(mission.timeBudget);
-  const [score, setScore] = useState(0);
-  const [hints, setHints] = useState(0);
-  const [transcript, setTranscript] = useState<TranscriptLine[]>([]);
-  const [showGuide, setShowGuide] = useState(false);
-  const transcriptId = useRef(0);
-  const nextTranscriptId = () => ++transcriptId.current;
-  const filtered = useMemo(() => chapter === "all" ? MISSIONS : MISSIONS.filter((item) => item.chapter === chapter), [chapter]);
-
-  const chooseMission = (next: Mission) => { setMission(next); setVm(new VirtualMachine()); setStatus("ready"); setRemaining(next.timeBudget); setScore(0); setHints(0); setTranscript([]); };
-  const startMission = () => { setVm(new VirtualMachine()); setStatus("active"); setRemaining(mission.timeBudget); setScore(0); setHints(0); setTranscript([{ id: nextTranscriptId(), system: true, output: `MISSION ${mission.id} READY` }]); };
-  const resetShell = () => { setVm(new VirtualMachine()); setTranscript([{ id: nextTranscriptId(), system: true, output: "Shell reset." }]); };
-  
-  const finish = async (outcome: RunStatus) => {
-    setStatus(outcome);
-    if (outcome === "success") {
-      const result = calculateScore(mission.difficulty, mission.timeBudget, remaining, hints);
-      setScore(result.score);
-      setTranscript((items) => [...items, { id: nextTranscriptId(), system: true, output: `VERIFIED — ${result.score} POINTS` }]);
-      try {
-        await api.post("/api/leaderboard/record", { missionId: mission.id, score: result.score, durationSeconds: mission.timeBudget - remaining });
-        fetchLeaderboard();
-        fetchMyStats();
-      } catch (e) {
-        console.error("Failed to record score", e);
-      }
-    } else {
-      setTranscript((items) => [...items, { id: nextTranscriptId(), system: true, output: "TIME WINDOW CLOSED" }]);
+  const solve = async () => {
+    setStatus("solved");
+    const result = scoreLesson(lessonRef.current.difficulty, lessonRef.current.timeBudget, remainingRef.current ?? 0, hintsRef.current);
+    setScore(result.score);
+    setCompleted((current) => {
+      const next = [...new Set([...current, lessonRef.current.id])];
+      saveCompleted(next);
+      return next;
+    });
+    if (!isAuthenticated) return;
+    try {
+      await api.post("/api/leaderboard/record", {
+        missionId: lessonRef.current.id,
+        score: result.score,
+        durationSeconds: (lessonRef.current.timeBudget ?? 0) - (remainingRef.current ?? 0),
+      });
+      void fetchLeaderboard();
+      void fetchMyStats();
+    } catch {
+      /* Recording is best-effort; the lesson is still finished. */
     }
   };
-  
-  const runCommand = (command: string) => { if (status !== "active") return; const result = vm.execute(command); setVm(vm); setTranscript((items) => [...items, { id: nextTranscriptId(), command, output: result.output, error: result.error }]); if (mission.validator(vm)) finish("success"); };
-  
-  useEffect(() => { if (status !== "active") return; const timer = window.setInterval(() => setRemaining((current) => { const next = Math.max(0, current - 1); if (next === 0) finish("failed"); return next; }), 1000); return () => window.clearInterval(timer); }, [status, mission.id]);
-  
-  if (loading) return <main className="loading-screen">Loading TermSprint…</main>;
-  if (!isAuthenticated) return <LoginScreen onLogin={fetchUser} />;
-  
+
+  onResults.current = (incoming, lessonId) => {
+    if (lessonId !== lessonRef.current.id) return;
+    setResults(incoming);
+    if (isComplete(incoming) && statusRef.current === "active") void solve();
+  };
+
+  /* One grader per VM, built once. */
+  useEffect(() => {
+    if (!vm) return;
+    const grader = new Grader(vm, (incoming, lessonId) => onResults.current(incoming, lessonId));
+    graderRef.current = grader;
+    const detach = grader.attach();
+    return () => {
+      detach();
+      graderRef.current = null;
+    };
+  }, [vm]);
+
+  /* Clean slate, then the lesson's own setup, then hand the lesson to the grader.
+     `reset()` restores the post-boot snapshot — no network, about a fifth of a
+     second — so this runs on every lesson change without a second thought. */
+  useEffect(() => {
+    if (!vm) return;
+    let live = true;
+    setStatus("preparing");
+    setResults(blankResults(lesson));
+    setScore(0);
+    setHints(0);
+    setRemaining(lesson.timeBudget);
+    (async () => {
+      await vm.reset();
+      if (!live) return;
+      if (lesson.setup) await vm.setup(lesson.setup);
+      if (!live) return;
+      graderRef.current?.begin(lesson);
+      setStatus("active");
+    })().catch(() => {
+      if (live) setStatus("active");
+    });
+    return () => {
+      live = false;
+    };
+  }, [vm, lesson]);
+
+  /* Only timed lessons run a clock. The beginner chapters are untimed on purpose. */
+  useEffect(() => {
+    if (status !== "active" || lesson.timeBudget === null) return;
+    const timer = window.setInterval(() => {
+      setRemaining((current) => {
+        if (current === null) return current;
+        const next = Math.max(0, current - 1);
+        if (next === 0) setStatus("expired");
+        return next;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [status, lesson.id, lesson.timeBudget]);
+
+  const checkNow = async () => {
+    setChecking(true);
+    try {
+      await graderRef.current?.checkNow();
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  const revealHint = () => {
+    if (hints >= lesson.hints.length) return;
+    setHints(hints + 1);
+  };
+
+  const passed = results.filter((result) => result.passed).length;
+  const upcoming = nextLesson(lesson.id);
+
   return (
     <div className="minimal-app">
       <header className="minimal-header">
-        <div><strong>TERMSPRINT</strong><span>Linux task sprints</span></div>
+        <div>
+          <strong>TERMSPRINT</strong>
+          <span>Learn Linux on real Linux, in your browser</span>
+        </div>
         <nav>
-          <button onClick={() => setShowGuide(true)}>How it works</button>
-          <div className="account"><UserRound size={15} /><span>{user?.username || "Operator"}</span><button aria-label="Log out" onClick={() => void logout()}><LogOut size={15} /></button></div>
+          <span className="section-label">
+            {completed.length}/{LESSONS.length} DONE
+          </span>
+          {isAuthenticated ? (
+            <div className="account">
+              <UserRound size={15} />
+              <span>{user?.username || "Operator"}</span>
+              <button aria-label="Log out" onClick={() => void logout()}>
+                <LogOut size={15} />
+              </button>
+            </div>
+          ) : (
+            <button onClick={() => setShowLogin(true)}>Save progress</button>
+          )}
         </nav>
       </header>
       <main className="game-layout">
         <aside className="mission-nav">
-          <span className="section-label">MISSIONS</span>
-          {chapterOptions.map((option) => (
-            <button key={option.id} className={chapter === option.id ? "active" : ""} onClick={() => { setChapter(option.id); chooseMission(option.id === "all" ? MISSIONS[0] : MISSIONS.find((item) => item.chapter === option.id) || MISSIONS[0]); }}>
-              {option.label}<b>{option.count}</b>
+          <span className="section-label">CHAPTERS</span>
+          {CHAPTERS.map((entry) => (
+            <button key={entry.id} className={chapter === entry.id ? "active" : ""} onClick={() => setChapter(entry.id)}>
+              {entry.number} {entry.label}
+              <b>{lessonsInChapter(entry.id).filter((item) => completed.includes(item.id)).length}/{lessonsInChapter(entry.id).length}</b>
             </button>
           ))}
         </aside>
         <section className="mission-main">
           <div className="mission-tabs">
-            {filtered.map((item) => (
-              <button key={item.id} className={item.id === mission.id ? "active" : ""} onClick={() => chooseMission(item)}>{item.id}</button>
+            {visible.map((item, index) => (
+              <button key={item.id} className={item.id === lesson.id ? "active" : ""} onClick={() => setLesson(item)}>
+                {completed.includes(item.id) ? <Check size={12} /> : String(index + 1).padStart(2, "0")}
+              </button>
             ))}
           </div>
           <article className="brief-card">
-            <div className="brief-top"><span>{mission.chapterLabel}</span><i>{mission.difficulty}</i></div>
-            <h1>{mission.title}</h1>
-            <p>{mission.briefing}</p>
-            <ol>{mission.steps.map((step) => <li key={step}>{step}</li>)}</ol>
-            <button className="hint-link" disabled={hints > 0 || status !== "active"} onClick={() => { setHints(1); setTranscript((items) => [...items, { id: nextTranscriptId(), system: true, output: `HINT — ${mission.hint}` }]); }}><Lightbulb size={14} />{hints ? "Hint used" : "Reveal hint (−15%)"}</button>
+            <div className="brief-top">
+              <span>
+                {chapterOf(lesson).number} {chapterOf(lesson).label}
+              </span>
+              <i>{lesson.difficulty}</i>
+            </div>
+            <h1>{lesson.title}</h1>
+            <p className="concept">{lesson.concept}</p>
+            {lesson.newCommands.length > 0 && (
+              <dl className="command-gloss">
+                {lesson.newCommands.map((command) => (
+                  <div key={command.name}>
+                    <dt>{command.name}</dt>
+                    <dd>{command.gloss}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            <p className="task">
+              <b>Your turn.</b> {lesson.task}
+            </p>
+            {lesson.hints.slice(0, hints).map((hint, index) => (
+              <p className="hint-text" key={hint}>
+                <Lightbulb size={13} /> Hint {index + 1}: {hint}
+              </p>
+            ))}
+            <button className="hint-link" disabled={hints >= lesson.hints.length || status === "solved"} onClick={revealHint}>
+              <Lightbulb size={14} />
+              {hints >= lesson.hints.length ? "No hints left" : `Reveal hint ${hints + 1} of ${lesson.hints.length} (−15%)`}
+            </button>
           </article>
-          {status === "ready" ? (
-            <button className="button-primary launch" onClick={startMission}><Play size={15} fill="currentColor" /> START MISSION</button>
+          {!support.ok ? (
+            <div className="vm-state">
+              <b>The terminal cannot run on this device</b>
+              <p>{support.reason} You can still read the lesson and its hints — the last hint is a worked answer.</p>
+            </div>
+          ) : phase === "failed" ? (
+            <div className="vm-state">
+              <b>The Linux machine failed to start</b>
+              <p>{error}</p>
+              <button className="button-primary" onClick={retry}>
+                <RotateCcw size={15} /> TRY AGAIN
+              </button>
+            </div>
+          ) : !vm ? (
+            <div className="vm-state">
+              <b>Starting a real Linux machine…</b>
+              <p>
+                {phase === "loading"
+                  ? `Downloading ${progress?.file ?? "the system image"}${progress?.total ? ` — ${Math.round(((progress.loaded ?? 0) / progress.total) * 100)}%` : ""}`
+                  : phase === "booting"
+                    ? "Booting the kernel."
+                    : phase === "starting-agent"
+                      ? "Bringing up the shell."
+                      : "Taking a snapshot so lessons reset instantly."}
+              </p>
+            </div>
           ) : (
-            <TerminalPanel vm={vm} transcript={transcript} onCommand={runCommand} disabled={status !== "active"} onReset={resetShell} />
-          )}
-          {(status === "success" || status === "failed") && (
-            <div className={`outcome ${status}`}>
-              <span>{status === "success" ? <Check size={18} /> : <X size={18} />}</span>
-              <div>
-                <b>{status === "success" ? "Mission complete" : "Time expired"}</b>
-                <p>{status === "success" ? `${score} points added to your account.` : "Try again with a sharper command sequence."}</p>
+            <>
+              <VmTerminal vm={vm} onReset={() => setLesson({ ...lesson })} />
+              <div className="check-row">
+                <button className="button-primary" disabled={checking || status === "preparing"} onClick={() => void checkNow()}>
+                  {checking ? "CHECKING…" : "CHECK MY WORK"}
+                </button>
+                <span>
+                  {status === "preparing" ? "Preparing the machine…" : `${passed} of ${results.length} checks passing`}
+                </span>
               </div>
-              <button onClick={() => chooseMission(filtered[(filtered.findIndex((item) => item.id === mission.id) + 1) % filtered.length])}>NEXT <ChevronRight size={15} /></button>
+            </>
+          )}
+          {status === "solved" && (
+            <div className="outcome success">
+              <span>
+                <Check size={18} />
+              </span>
+              <div>
+                <b>Solved — {score} points</b>
+                <p>{lesson.debrief}</p>
+              </div>
+              {upcoming && (
+                <button onClick={() => { setChapter(upcoming.chapter); setLesson(upcoming); }}>
+                  NEXT <ChevronRight size={15} />
+                </button>
+              )}
             </div>
           )}
         </section>
         <aside className="score-panel">
-          <div className="timer">
-            <span className="section-label">TIME LEFT</span>
-            <strong>{formatSeconds(remaining)}</strong>
-            <div><i style={{ width: `${(remaining / mission.timeBudget) * 100}%` }} /></div>
+          <div className="checklist">
+            <span className="section-label">WHAT COUNTS AS DONE</span>
+            {results.map((result) => (
+              <div className={result.passed ? "check done" : "check"} key={result.label}>
+                <i>{result.passed ? <Check size={13} /> : <X size={13} />}</i>
+                <span>{result.label}</span>
+              </div>
+            ))}
           </div>
+          {lesson.timeBudget !== null && remaining !== null && (
+            <div className="timer">
+              <span className="section-label">TIME LEFT</span>
+              <strong>{formatSeconds(remaining)}</strong>
+              <div>
+                <i style={{ width: `${(remaining / lesson.timeBudget) * 100}%` }} />
+              </div>
+            </div>
+          )}
           <div className="stat-grid">
-            <div><span>RUN SCORE</span><b>{score}</b></div>
-            <div><span>YOUR TOTAL</span><b>{myStats?.totalScore ?? 0}</b></div>
+            <div>
+              <span>RUN SCORE</span>
+              <b>{score}</b>
+            </div>
+            <div>
+              <span>{isAuthenticated ? "YOUR TOTAL" : "SAVED HERE"}</span>
+              <b>{isAuthenticated ? (myStats?.totalScore ?? 0) : completed.length}</b>
+            </div>
           </div>
           <div className="leaderboard">
-            <div className="leader-heading"><span className="section-label"><Trophy size={14} /> LEADERBOARD</span><span>POINTS</span></div>
-            {leaderboard.length ? leaderboard.map((entry, index) => (
-              <div className="leader-row" key={entry.userId}>
-                <span>{String(index + 1).padStart(2, "0")}</span>
-                <b>{entry.name || "Operator"}</b>
-                <strong>{entry.totalScore}</strong>
-              </div>
-            )) : <p>Be the first player on the board.</p>}
+            <div className="leader-heading">
+              <span className="section-label">
+                <Trophy size={14} /> LEADERBOARD
+              </span>
+              <span>POINTS</span>
+            </div>
+            {leaderboard.length ? (
+              leaderboard.map((entry, index) => (
+                <div className="leader-row" key={entry.userId}>
+                  <span>{String(index + 1).padStart(2, "0")}</span>
+                  <b>{entry.name || "Operator"}</b>
+                  <strong>{entry.totalScore}</strong>
+                </div>
+              ))
+            ) : (
+              <p>Be the first player on the board.</p>
+            )}
           </div>
         </aside>
       </main>
-      {showGuide && (
-        <div className="dialog-backdrop" onClick={() => setShowGuide(false)}>
-          <div className="guide-dialog" onClick={(event) => event.stopPropagation()}>
-            <button onClick={() => setShowGuide(false)}><X size={17} /></button>
-            <span className="section-label">HOW TO PLAY</span>
-            <h2>Read. Execute. Clear.</h2>
-            <p>Choose a mission, complete its requested state in the browser terminal, and bank more points by finishing with time left.</p>
-          </div>
-        </div>
+      {showLogin && (
+        <LoginDialog
+          onClose={() => setShowLogin(false)}
+          onDone={() => {
+            setShowLogin(false);
+            void fetchUser();
+          }}
+        />
       )}
     </div>
   );

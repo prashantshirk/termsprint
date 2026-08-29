@@ -7,5 +7,22 @@
     { "source": "/api/(.*)", "destination": "/api" },
     { "source": "/manus-storage/(.*)", "destination": "/api" },
     { "source": "/((?!api|manus-storage|favicon.ico|.*\\..*).*)", "destination": "/index.html" }
+  ],
+  "headers": [
+    {
+      "//": "The VM assets are content-addressed by their pinned upstream versions and never change under a given name, so they are safe to cache hard. Without this, every learner re-downloads ~12MB of kernel and wasm on each visit.",
+      "source": "/vm/(.*)",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+    },
+    {
+      "//": "v86 loads this with WebAssembly streaming compilation, which refuses anything that is not application/wasm.",
+      "source": "/vm/v86.wasm",
+      "headers": [{ "key": "Content-Type", "value": "application/wasm" }]
+    },
+    {
+      "//": "libv86 is fetched by a runtime dynamic import(), not bundled, so it needs a JS module type rather than the octet-stream a .mjs might otherwise get.",
+      "source": "/vm/libv86.mjs",
+      "headers": [{ "key": "Content-Type", "value": "text/javascript; charset=utf-8" }]
+    }
   ]
 }

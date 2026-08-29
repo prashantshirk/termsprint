@@ -118,3 +118,9 @@ api/*.js
 
 # Local scratch / test scripts
 scratch/
+
+# VM assets, fetched by scripts/fetch-vm-assets.mjs
+client/public/vm/
+
+# Screenshot dropped by scripts/browser-smoke.ts when it fails
+smoke-failure.png

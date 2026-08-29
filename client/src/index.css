@@ -33,3 +33,30 @@ button { cursor: pointer; }
 .dialog-backdrop { position: fixed; inset: 0; display: grid; place-items: center; padding: 20px; background: rgba(0,0,0,.65); }.guide-dialog { position: relative; width: min(430px, 100%); padding: 32px; background: #f0efe9; color: #191b1e; border-radius: 14px; }.guide-dialog button { position: absolute; top: 15px; right: 15px; border: 0; background: transparent; }.guide-dialog h2 { margin: 20px 0 8px; font-size: 30px; letter-spacing: -.05em; }.guide-dialog p { color: #5e615e; line-height: 1.6; }
 @media (max-width: 980px) { .game-layout { grid-template-columns: 180px minmax(0, 1fr); }.score-panel { grid-column: 1 / -1; border-left: 0; border-top: 1px solid #292e32; display: grid; grid-template-columns: 1fr 1fr 1.6fr; gap: 24px; }.stat-grid { margin: 0; }.timer strong { font-size: 34px; } }
 @media (max-width: 700px) { .minimal-header { padding: 0 18px; }.minimal-header nav > button { display: none; }.game-layout { display: block; }.mission-nav { padding: 16px; overflow-x: auto; display: flex; gap: 4px; border-right: 0; border-bottom: 1px solid #292e32; }.mission-nav .section-label { display: none; }.mission-nav button { width: auto; white-space: nowrap; border-left: 0; border-bottom: 2px solid transparent; }.mission-nav button.active { border-left: 0; border-bottom-color: #e8eced; }.mission-main { padding: 18px; }.brief-card { padding: 24px; }.brief-card ol { display: block; }.brief-card li { margin: 8px 0; }.score-panel { display: block; padding: 22px 18px; }.stat-grid { margin: 20px 0; }.leaderboard { margin-top: 22px; } }
+
+/* Real-terminal UI (xterm) and the lesson checklist. Replaces the old
+   .transcript-line / .terminal-output styling, which described a React-rendered
+   list of lines that no longer exists. */
+.xterm-host { height: min(52vh, 460px); padding: 10px 12px; background: #121518; }
+.xterm-host .xterm { height: 100%; }
+.key-bar { display: flex; gap: 6px; overflow-x: auto; padding: 8px 10px; border-top: 1px solid #2e3438; background: #15181b; }
+.key-bar button { flex: 0 0 auto; min-width: 40px; padding: 8px 10px; border: 1px solid #2e3438; border-radius: 7px; background: #1b1f23; color: #c6ced3; font: 12px 'DM Mono', monospace; }
+.key-bar button.held { background: #e8eced; color: #101214; border-color: #e8eced; }
+.check-row { display: flex; align-items: center; gap: 14px; margin-top: 14px; flex-wrap: wrap; }
+.check-row .button-primary { margin-top: 0; }
+.check-row span { color: #8d979f; font: 11px 'DM Mono', monospace; letter-spacing: .08em; }
+.vm-state { margin-top: 18px; padding: 26px; border: 1px solid #2e3438; border-radius: 10px; background: #121518; }
+.vm-state b { display: block; font-size: 15px; margin-bottom: 8px; }
+.vm-state p { margin: 0; color: #9fa7ad; font-size: 13px; line-height: 1.7; }
+.brief-card .concept { color: #c2c9ce; line-height: 1.75; }
+.command-gloss { display: grid; gap: 6px; margin: 16px 0; padding: 14px; border: 1px solid #262b2f; border-radius: 9px; background: #14171a; }
+.command-gloss div { display: flex; gap: 10px; align-items: baseline; }
+.command-gloss dt { flex: 0 0 auto; color: #9ec7ac; font: 12px 'DM Mono', monospace; }
+.command-gloss dd { margin: 0; color: #98a1a8; font-size: 12.5px; }
+.brief-card .task { padding: 12px 14px; border-left: 2px solid #819b8d; background: #14181a; color: #dbe1e4; line-height: 1.7; }
+.hint-text { display: flex; gap: 8px; align-items: flex-start; color: #ddc48a; font-size: 12.5px; line-height: 1.65; }
+.checklist { display: grid; gap: 9px; margin-bottom: 20px; }
+.checklist .check { display: flex; gap: 9px; align-items: flex-start; color: #8d979f; font-size: 12.5px; line-height: 1.5; }
+.checklist .check i { display: grid; place-items: center; width: 18px; height: 18px; flex: 0 0 auto; border: 1px solid #2e3438; border-radius: 5px; color: #5f686e; }
+.checklist .check.done { color: #dbe1e4; }
+.checklist .check.done i { border-color: #9ec7ac; color: #9ec7ac; }
