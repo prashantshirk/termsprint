@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
+import { ClipboardCheck, Copy, RotateCcw } from "lucide-react";
 import "@xterm/xterm/css/xterm.css";
 import type { LinuxVM } from "@/game/linuxVm";
 
@@ -13,6 +14,33 @@ import type { LinuxVM } from "@/game/linuxVm";
    At real-VM byte rates, setState per chunk re-renders the page continuously. */
 
 const ESC = String.fromCharCode(27);
+
+/* Works without a secure context too: over plain http on a LAN address —
+   which is how anyone tests this on their own phone — navigator.clipboard
+   does not exist at all. */
+async function toClipboard(text: string): Promise<boolean> {
+  if (!text) return false;
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    /* Fall through to the old execCommand route. */
+  }
+  const scratch = document.createElement("textarea");
+  scratch.value = text;
+  scratch.setAttribute("readonly", "");
+  scratch.style.cssText = "position:fixed;top:-1000px;opacity:0";
+  document.body.appendChild(scratch);
+  scratch.select();
+  let ok = false;
+  try {
+    ok = document.execCommand("copy");
+  } catch {
+    ok = false;
+  }
+  scratch.remove();
+  return ok;
+}
 
 /* None of these keys exist on a phone keyboard, and without Tab and | half the
    lessons are unreachable. Ctrl is sticky: it applies to the next key only. */
@@ -30,11 +58,32 @@ const MOBILE_KEYS: { label: string; send?: string; sticky?: "ctrl" }[] = [
   { label: "~", send: "~" },
 ];
 
+/** What is on screen right now, used when the copy button is pressed with nothing selected. */
+function visibleText(term: Terminal): string {
+  const buffer = term.buffer.active;
+  const lines: string[] = [];
+  for (let row = buffer.viewportY; row < buffer.viewportY + term.rows; row++) {
+    lines.push(buffer.getLine(row)?.translateToString(true) ?? "");
+  }
+  return lines.join("\n").replace(/\n+$/, "");
+}
+
 export function VmTerminal({ vm, onReset }: { vm: LinuxVM; onReset?: () => void }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const ctrlRef = useRef(false);
   const [ctrlHeld, setCtrlHeld] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  /* Selection if there is one, otherwise whatever is on screen — pressing copy
+     and getting nothing is worse than getting slightly more than you meant. */
+  const copySelection = async () => {
+    const term = termRef.current;
+    if (!term) return;
+    if (!(await toClipboard(term.getSelection() || visibleText(term)))) return;
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1400);
+  };
 
   useEffect(() => {
     const host = hostRef.current;
@@ -46,11 +95,17 @@ export function VmTerminal({ vm, onReset }: { vm: LinuxVM; onReset?: () => void 
       lineHeight: 1.35,
       cursorBlink: true,
       convertEol: false,
+      /* Deep enough to look back over a lesson, shallow enough that it is not a
+         second page's worth of scrolling to get past. */
+      scrollback: 600,
       theme: {
         background: "#121518",
         foreground: "#d8dddf",
         cursor: "#e8eced",
-        selectionBackground: "#2e3438",
+        /* Brighter than the old #2e3438: not being able to see what you had
+           selected was half of why copying felt impossible. */
+        selectionBackground: "#35513f",
+
         black: "#101214",
         red: "#ef9696",
         green: "#9ec7ac",
@@ -83,6 +138,74 @@ export function VmTerminal({ vm, onReset }: { vm: LinuxVM; onReset?: () => void 
     const offData = vm.onData((chunk) => term.write(chunk));
     const keys = term.onData(push);
 
+    /* Copy and paste. xterm sends ctrl+c to the guest as SIGINT, which is
+       correct and which the lessons need — but it means the browser never gets
+       to treat ctrl+c as a copy, so text in the terminal could not be lifted out
+       of the page at all. Rule: ctrl+c copies when something is selected and
+       interrupts when nothing is. ctrl+shift+c always copies. */
+    term.attachCustomKeyEventHandler((event) => {
+      if (event.type !== "keydown") return true;
+      const mod = event.ctrlKey || event.metaKey;
+      if (!mod) return true;
+      const key = event.key.toLowerCase();
+      if (key === "c" && (event.shiftKey || term.hasSelection())) {
+        void copySelection();
+        return false;
+      }
+      if (key === "v") {
+        /* Read the clipboard ourselves so the paste lands in the guest rather
+           than in xterm's hidden textarea. If reading is not permitted, hand the
+           event back and let the native paste path have a go. */
+        if (!navigator.clipboard?.readText) return true;
+        void navigator.clipboard
+          .readText()
+          .then((text) => text && vm.write(text))
+          .catch(() => undefined);
+        return false;
+      }
+      return true;
+    });
+
+    /* Two things had to be true for ctrl+c to copy, and only one of them was.
+       xterm sees a keystroke only while its hidden textarea has focus, and a
+       press that lands on the card's padding rather than on the character grid
+       gives it none — so ctrl+c went to the browser, which knows nothing about
+       xterm's own selection model and copied nothing at all. Hence: focus on any
+       press anywhere in the terminal, plus a window-level fallback for when the
+       selection is in the terminal but the focus is somewhere else entirely. */
+    const onMouseDown = () => term.focus();
+    host.addEventListener("mousedown", onMouseDown, { capture: true });
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return; // the handler above already dealt with it
+      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "c") return;
+      // Ordinary page text wins: that copy is the browser's job, not ours.
+      if ((document.getSelection()?.toString() ?? "").trim()) return;
+      if (!term.hasSelection()) return;
+      event.preventDefault();
+      void copySelection();
+    };
+    window.addEventListener("keydown", onKeyDown);
+
+    /* The page scrolls first; the scrollback only gets the wheel once the page
+       has nowhere left to go. Without this the terminal swallowed every wheel
+       event over it — hundreds of lines of scrollback to grind through before
+       the page moved — which read as "the site stopped scrolling". */
+    const onWheel = (event: WheelEvent) => {
+      if (event.ctrlKey) return; // browser zoom
+      const doc = document.scrollingElement;
+      if (!doc) return;
+      const step = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? doc.clientHeight : 1;
+      const delta = event.deltaY * step;
+      if (!delta) return;
+      const room = delta < 0 ? doc.scrollTop : doc.scrollHeight - doc.clientHeight - doc.scrollTop;
+      if (room <= 1) return; // page is at its end — the terminal can have it
+      event.preventDefault();
+      event.stopPropagation();
+      window.scrollBy(0, delta);
+    };
+    host.addEventListener("wheel", onWheel, { capture: true, passive: false });
+
     let lastSize = "";
     const sync = () => {
       try {
@@ -105,6 +228,9 @@ export function VmTerminal({ vm, onReset }: { vm: LinuxVM; onReset?: () => void 
     observer.observe(host);
 
     return () => {
+      host.removeEventListener("wheel", onWheel, { capture: true });
+      host.removeEventListener("mousedown", onMouseDown, { capture: true });
+      window.removeEventListener("keydown", onKeyDown);
       observer.disconnect();
       keys.dispose();
       offData();
@@ -126,12 +252,19 @@ export function VmTerminal({ vm, onReset }: { vm: LinuxVM; onReset?: () => void 
   return (
     <section className="terminal-card">
       <div className="terminal-bar">
-        <span>TERMINAL — real linux</span>
-        {onReset && (
-          <button type="button" onClick={onReset}>
-            RESET
+        <span className="bar-title">TERMINAL — real linux</span>
+        <span className="bar-hint">select text, then Ctrl/⌘+C</span>
+        <div className="bar-actions">
+          <button type="button" onClick={() => void copySelection()}>
+            {copied ? <ClipboardCheck size={13} /> : <Copy size={13} />}
+            {copied ? "COPIED" : "COPY"}
           </button>
-        )}
+          {onReset && (
+            <button type="button" onClick={onReset}>
+              <RotateCcw size={13} /> RESET
+            </button>
+          )}
+        </div>
       </div>
       <div className="xterm-host" ref={hostRef} />
       <div className="key-bar">

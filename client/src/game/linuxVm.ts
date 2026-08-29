@@ -129,6 +129,23 @@ export class LinuxVM {
       filesystem: {},
       // The hidden grading channel. Without this there is no /dev/ttyS1.
       uart1: true,
+      /* Both of v86's input adapters exist to drive a graphical screen, which
+         this app never shows: the terminal is xterm over serial0 and keystrokes
+         go in through serial0_send. Left on, each attaches window-level
+         listeners whose scope is `screen_container || document.body` — and we
+         pass no screen_container, so the scope is the whole page:
+
+           mouse    preventDefaults every `wheel` event once the guest turns its
+                    PS/2 mouse on, so the page silently stopped scrolling the
+                    moment the VM became ready.
+           keyboard preventDefaults keydown, swallowing ctrl+c before the browser
+                    could treat it as a copy.
+
+         These options stop the adapters being constructed at all, which is the
+         only durable fix: the mouse_set_enabled()/keyboard_set_enabled() setters
+         only flip a flag that a state restore can bring back. */
+      disable_mouse: true,
+      disable_keyboard: true,
       autostart: true,
       disable_speaker: true,
     });
