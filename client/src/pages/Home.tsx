@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Check, ChevronRight, Lightbulb, LogOut, RotateCcw, Terminal, Trophy, UserRound, X } from "lucide-react";
+import { ArrowRight, Check, ChevronRight, Lightbulb, LogOut, RotateCcw, Terminal, Trophy, UserRound, Volume2, VolumeX, X } from "lucide-react";
 import { CHAPTERS, LESSONS, chapterOf, lessonsInChapter, nextLesson } from "@/game/content";
 import type { Lesson } from "@/game/lesson";
 import { Grader, blankResults, isComplete, type CheckResult } from "@/game/grade";
-import { loadCompleted, saveCompleted } from "@/game/progress";
-import { formatSeconds, scoreLesson } from "@/game/scoring";
+import { AttemptTracker } from "@/game/attempts";
+import { loadCompleted, loadStreak, recordSolve, saveCompleted } from "@/game/progress";
+import { formatSeconds, scoreLesson, type ScoreBreakdown } from "@/game/scoring";
+import { sounds } from "@/game/sounds";
 import { useVm, vmLikelySupported } from "@/hooks/useVm";
 import { VmTerminal } from "@/components/VmTerminal";
 import { api } from "@/lib/api";
@@ -13,6 +15,16 @@ type User = { id: number; username: string; name?: string };
 type PlayerStats = { totalScore: number; completedMissions: number; bestScore: number };
 type LeaderboardEntry = { userId: string; name: string; totalScore: number };
 type LessonStatus = "preparing" | "active" | "solved" | "expired";
+
+/** One line under "Solved — N points" saying where the points came from. */
+function scoreLine(result: ScoreBreakdown, attempts: { failed: number }, hints: number): string {
+  const parts = [`Accuracy ${Math.round(result.accuracy * 100)}%`];
+  if (attempts.failed > 0) parts.push(`${attempts.failed} failed command${attempts.failed === 1 ? "" : "s"}`);
+  if (hints > 0) parts.push(`${hints} hint${hints === 1 ? "" : "s"} used`);
+  if (result.streakBonus > 0) parts.push(`Streak +${result.streakBonus}`);
+  if (result.speedBonus > 0) parts.push(`Speed +${result.speedBonus}`);
+  return parts.join(" · ");
+}
 
 function useAuth() {
   const [user, setUser] = useState<User | null>(null);
@@ -180,7 +192,11 @@ function Game({ user, logout }: { user: User; logout: () => Promise<void> }) {
   const [hints, setHints] = useState(0);
   const [remaining, setRemaining] = useState<number | null>(LESSONS[0].timeBudget);
   const [score, setScore] = useState(0);
+  const [scoreDetail, setScoreDetail] = useState("");
   const [completed, setCompleted] = useState<string[]>(() => loadCompleted());
+  const [streak, setStreak] = useState<number>(() => loadStreak());
+  const [muted, setMuted] = useState<boolean>(() => sounds.isMuted());
+  const [justPassed, setJustPassed] = useState<string[]>([]);
   const [chapter, setChapter] = useState(CHAPTERS[0].id);
   const [showBoard, setShowBoard] = useState(false);
   const [checking, setChecking] = useState(false);
@@ -203,6 +219,8 @@ function Game({ user, logout }: { user: User; logout: () => Promise<void> }) {
   remainingRef.current = remaining;
 
   const graderRef = useRef<Grader | null>(null);
+  const attemptsRef = useRef<AttemptTracker | null>(null);
+  const prevResultsRef = useRef<CheckResult[]>([]);
 
   const fetchLeaderboard = async () => {
     try {
@@ -227,8 +245,19 @@ function Game({ user, logout }: { user: User; logout: () => Promise<void> }) {
 
   const solve = async () => {
     setStatus("solved");
-    const result = scoreLesson(lessonRef.current.difficulty, lessonRef.current.timeBudget, remainingRef.current ?? 0, hintsRef.current);
+    const attempts = attemptsRef.current?.snapshot() ?? { submitted: 0, failed: 0 };
+    const streakBefore = loadStreak();
+    const result = scoreLesson(
+      lessonRef.current.difficulty,
+      lessonRef.current.timeBudget,
+      remainingRef.current ?? 0,
+      hintsRef.current,
+      { failed: attempts.failed, submitted: attempts.submitted, streakBefore },
+    );
     setScore(result.score);
+    setScoreDetail(scoreLine(result, attempts, hintsRef.current));
+    setStreak(recordSolve(attempts.failed === 0 && hintsRef.current === 0));
+    sounds.success();
     setCompleted((current) => {
       const next = [...new Set([...current, lessonRef.current.id])];
       saveCompleted(next);
@@ -249,18 +278,37 @@ function Game({ user, logout }: { user: User; logout: () => Promise<void> }) {
 
   onResults.current = (incoming, lessonId) => {
     if (lessonId !== lessonRef.current.id) return;
+    /* A check that just flipped to green gets a sound and a brief pulse in the
+       checklist — the tick alone was too quiet to notice mid-lesson. */
+    const newly = incoming
+      .filter((result, index) => result.passed && !prevResultsRef.current[index]?.passed)
+      .map((result) => result.label);
+    prevResultsRef.current = incoming;
     setResults(incoming);
+    if (newly.length > 0) {
+      sounds.check();
+      setJustPassed(newly);
+      window.setTimeout(
+        () => setJustPassed((current) => current.filter((label) => !newly.includes(label))),
+        1400,
+      );
+    }
     if (isComplete(incoming) && statusRef.current === "active") void solve();
   };
 
-  /* One grader per VM, built once. */
+  /* One grader per VM, built once. The attempt tracker rides the same output
+     stream the grader reads, so failed commands are counted from what the
+     guest actually printed, not from what the learner meant to type. */
   useEffect(() => {
     if (!vm) return;
+    if (!attemptsRef.current) attemptsRef.current = new AttemptTracker();
     const grader = new Grader(vm, (incoming, lessonId) => onResults.current(incoming, lessonId));
     graderRef.current = grader;
     const detach = grader.attach();
+    const offAttempts = vm.onData((chunk) => attemptsRef.current?.noteOutput(chunk));
     return () => {
       detach();
+      offAttempts();
       graderRef.current = null;
     };
   }, [vm]);
@@ -273,8 +321,12 @@ function Game({ user, logout }: { user: User; logout: () => Promise<void> }) {
     let live = true;
     setStatus("preparing");
     setResults(blankResults(lesson));
+    prevResultsRef.current = blankResults(lesson);
     setScore(0);
+    setScoreDetail("");
+    setJustPassed([]);
     setHints(0);
+    attemptsRef.current?.reset();
     setRemaining(lesson.timeBudget);
     (async () => {
       await vm.reset();
@@ -305,6 +357,11 @@ function Game({ user, logout }: { user: User; logout: () => Promise<void> }) {
     return () => window.clearInterval(timer);
   }, [status, lesson.id, lesson.timeBudget]);
 
+  /* The clock running out gets a sound of its own, once per expiry. */
+  useEffect(() => {
+    if (status === "expired") sounds.timeout();
+  }, [status]);
+
   const checkNow = async () => {
     setChecking(true);
     try {
@@ -333,6 +390,17 @@ function Game({ user, logout }: { user: User; logout: () => Promise<void> }) {
           <span className="section-label">
             {completed.length}/{LESSONS.length} DONE
           </span>
+          <button
+            className="nav-link"
+            aria-label={muted ? "Unmute sound effects" : "Mute sound effects"}
+            onClick={() => {
+              const next = !muted;
+              sounds.setMuted(next);
+              setMuted(next);
+            }}
+          >
+            {muted ? <VolumeX size={14} /> : <Volume2 size={14} />} {muted ? "Muted" : "Sound"}
+          </button>
           <button
             className="nav-link"
             onClick={() => {
@@ -434,7 +502,11 @@ function Game({ user, logout }: { user: User; logout: () => Promise<void> }) {
             </div>
           ) : (
             <>
-              <VmTerminal vm={vm} onReset={() => setLesson({ ...lesson })} />
+              <VmTerminal
+                vm={vm}
+                onReset={() => setLesson({ ...lesson })}
+                onInput={(data) => attemptsRef.current?.noteInput(data)}
+              />
               <div className="check-row">
                 <button className="button-primary" disabled={checking || status === "preparing"} onClick={() => void checkNow()}>
                   {checking ? "CHECKING…" : "CHECK MY WORK"}
@@ -452,6 +524,7 @@ function Game({ user, logout }: { user: User; logout: () => Promise<void> }) {
               </span>
               <div>
                 <b>Solved — {score} points</b>
+                {scoreDetail && <p>{scoreDetail}</p>}
                 <p>{lesson.debrief}</p>
               </div>
               {upcoming && (
@@ -461,18 +534,38 @@ function Game({ user, logout }: { user: User; logout: () => Promise<void> }) {
               )}
             </div>
           )}
+          {status === "expired" && (
+            <div className="outcome failed">
+              <span>
+                <X size={18} />
+              </span>
+              <div>
+                <b>Time&rsquo;s up — no points this run</b>
+                <p>
+                  The clock ran out with {results.length - passed} check{results.length - passed === 1 ? "" : "s"} still open.
+                  Retry from a clean machine — same lesson, full time again.
+                </p>
+              </div>
+              <button onClick={() => setLesson({ ...lesson })}>
+                RETRY <RotateCcw size={15} />
+              </button>
+            </div>
+          )}
         <aside className="score-panel">
           <div className="checklist">
             <span className="section-label">WHAT COUNTS AS DONE</span>
             {results.map((result) => (
-              <div className={result.passed ? "check done" : "check"} key={result.label}>
+              <div
+                className={result.passed ? (justPassed.includes(result.label) ? "check done just-passed" : "check done") : "check"}
+                key={result.label}
+              >
                 <i>{result.passed ? <Check size={13} /> : <X size={13} />}</i>
                 <span>{result.label}</span>
               </div>
             ))}
           </div>
           {lesson.timeBudget !== null && remaining !== null && (
-            <div className="timer">
+            <div className={remaining <= 30 ? "timer low" : "timer"}>
               <span className="section-label">TIME LEFT</span>
               <strong>{formatSeconds(remaining)}</strong>
               <div>
@@ -488,6 +581,10 @@ function Game({ user, logout }: { user: User; logout: () => Promise<void> }) {
             <div>
               <span>YOUR TOTAL</span>
               <b>{myStats?.totalScore ?? 0}</b>
+            </div>
+            <div>
+              <span>STREAK</span>
+              <b>{streak}</b>
             </div>
           </div>
         </aside>

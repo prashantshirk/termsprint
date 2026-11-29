@@ -54,4 +54,25 @@ export const SOLUTIONS: Record<string, string[]> = {
   "chain-three": ["cut -d' ' -f1 ~/requests.log | sort | uniq | wc -l", "echo 4 > ~/clients.txt"],
   "separate-the-errors": ["ls ~/present.txt ~/absent.txt > ~/out.txt 2> ~/err.txt"],
   "build-a-report": ["cut -d' ' -f1 ~/traffic.log | sort | uniq -c | sort -rn | head -1 > ~/busiest.txt"],
+
+  // 07 permissions
+  "read-the-mode": ["chmod 600 /tmp/vault/deploy.key", "ls -l /tmp/vault/deploy.key"],
+  "make-it-executable": ["chmod +x ~/deploy.sh", "./deploy.sh"],
+  "lock-a-directory": ["chmod 700 /tmp/vault/private", "ls -ld /tmp/vault/private"],
+  "hand-it-over": ["chown deploy:web ~/site/index.html", "ls -l ~/site/index.html"],
+  "secure-the-drop": [
+    "chown -R deploy:web ~/drop",
+    "chmod 750 ~/drop",
+    "chmod 750 ~/drop/deploy.sh",
+    "chmod 640 ~/drop/config.ini",
+    "rm ~/drop/secret.txt",
+    "ls -l ~/drop",
+  ],
+
+  // 08 system checks
+  "who-is-running": ["ps"],
+  "how-much-disk": ["df -h"],
+  "where-commands-live": ["command -v grep", "command -v awk", "echo $PATH"],
+  "what-is-set": ["echo $PATH", "export DEPLOY_ENV=$(cat ~/region.txt)", "printenv DEPLOY_ENV"],
+  "stop-the-runaway": ["ps", "kill $(ps | awk '/[s]leep 300/ {print $1}')"],
 };

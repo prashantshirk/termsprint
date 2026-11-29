@@ -17,7 +17,9 @@ export type ChapterId =
   | "copy-move-delete"
   | "reading-files"
   | "finding-things"
-  | "pipes";
+  | "pipes"
+  | "permissions"
+  | "system-checks";
 
 /**
  * One graded outcome.

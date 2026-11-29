@@ -6,9 +6,11 @@ import { copyMoveDelete } from "./03-copy-move-delete";
 import { readingFiles } from "./04-reading-files";
 import { findingThings } from "./05-finding-things";
 import { pipes } from "./06-pipes";
+import { permissions } from "./07-permissions";
+import { systemChecks } from "./08-system-checks";
 
 /* One module per chapter, joined here. The old single missions.ts held six
-   missions in 114 lines; this holds twenty-four lessons and stays readable
+   missions in 114 lines; this holds thirty-four lessons and stays readable
    because each chapter is edited on its own.
 
    Order is the array order, deliberately — an `order: number` field on every
@@ -58,6 +60,18 @@ export const CHAPTERS: Chapter[] = [
     label: "PIPES",
     blurb: "Joining commands together to answer questions no single command can.",
   },
+  {
+    id: "permissions",
+    number: "07",
+    label: "PERMISSIONS",
+    blurb: "Who may read, write and run a file — and who owns it.",
+  },
+  {
+    id: "system-checks",
+    number: "08",
+    label: "SYSTEM CHECKS",
+    blurb: "Looking at a live machine: processes, disk, and the environment.",
+  },
 ];
 
 export const LESSONS: Lesson[] = [
@@ -68,6 +82,8 @@ export const LESSONS: Lesson[] = [
   ...readingFiles,
   ...findingThings,
   ...pipes,
+  ...permissions,
+  ...systemChecks,
 ];
 
 export function lessonsInChapter(chapter: ChapterId): Lesson[] {

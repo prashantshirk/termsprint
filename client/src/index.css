@@ -134,6 +134,10 @@ button { cursor: pointer; background: transparent; border: 0; transition: backgr
 .outcome p { margin-top: 3px; color: #a9b5af; font-size: 12px; line-height: 1.55; }
 .outcome button { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; border: 1px solid #3a6049; border-radius: var(--r-sm); color: #edf0ee; font: 11px var(--mono); letter-spacing: .08em; }
 .outcome button:hover { background: #1c3128; }
+/* The failed outcome reuses the same panel: red icon and button, same shape. */
+.outcome.failed > span { color: var(--red); }
+.outcome.failed button { border-color: #6b3a3a; }
+.outcome.failed button:hover { background: #3a2323; }
 
 /* --- the scorecard under the terminal, and the board dialog ---------------- */
 .score-panel { display: grid; gap: 18px; padding: 18px; border: 1px solid var(--line); border-radius: var(--r); background: var(--panel); }
@@ -143,7 +147,22 @@ button { cursor: pointer; background: transparent; border: 0; transition: backgr
 .checklist .check i { flex: 0 0 auto; display: grid; place-items: center; width: 18px; height: 18px; border: 1px solid var(--line); border-radius: 5px; color: #5f686e; }
 .checklist .check.done { color: var(--text); }
 .checklist .check.done i { border-color: var(--green); background: #1b2a21; color: var(--green); }
+/* A check that just flipped green flashes once, so the eye catches it without
+   having to watch the list. The class is removed after ~1.4s by Home. */
+.checklist .check.done.just-passed { animation: check-flash 1.4s ease-out; }
+@keyframes check-flash {
+  0% { background: #1b2a21; }
+  100% { background: transparent; }
+}
 .timer strong { display: block; margin: 6px 0; font: 32px var(--mono); letter-spacing: -.04em; }
+/* Under thirty seconds the clock turns red and pulses — the point where
+   "take your time" becomes "finish the line you are on". */
+.timer.low strong { color: var(--red); animation: timer-pulse 1s ease-in-out infinite; }
+.timer.low > div i { background: var(--red); }
+@keyframes timer-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .55; }
+}
 .timer > div { height: 4px; border-radius: 2px; background: #2c3236; overflow: hidden; }
 .timer i { display: block; height: 100%; background: #e9ecef; }
 .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }

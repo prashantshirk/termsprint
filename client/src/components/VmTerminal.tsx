@@ -4,6 +4,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { ClipboardCheck, Copy, RotateCcw } from "lucide-react";
 import "@xterm/xterm/css/xterm.css";
 import type { LinuxVM } from "@/game/linuxVm";
+import { sounds } from "@/game/sounds";
 
 /* The real terminal. This is not decoration: a live shell emits ANSI escape
    sequences and full-screen programs repaint by cursor addressing, and the old
@@ -68,12 +69,16 @@ function visibleText(term: Terminal): string {
   return lines.join("\n").replace(/\n+$/, "");
 }
 
-export function VmTerminal({ vm, onReset }: { vm: LinuxVM; onReset?: () => void }) {
+export function VmTerminal({ vm, onReset, onInput }: { vm: LinuxVM; onReset?: () => void; onInput?: (data: string) => void }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const ctrlRef = useRef(false);
   const [ctrlHeld, setCtrlHeld] = useState(false);
   const [copied, setCopied] = useState(false);
+  /* The latest onInput, held in a ref: the xterm effect below is built once
+     per VM and would otherwise close over the first render's callback. */
+  const onInputRef = useRef(onInput);
+  onInputRef.current = onInput;
 
   /* Selection if there is one, otherwise whatever is on screen — pressing copy
      and getting nothing is worse than getting slightly more than you meant. */
@@ -132,6 +137,11 @@ export function VmTerminal({ vm, onReset }: { vm: LinuxVM; onReset?: () => void 
         ctrlRef.current = false;
         setCtrlHeld(false);
       }
+      /* What the guest receives, not what the key said: the attempt tracker
+         counts submitted lines from this, and the key click is throttled
+         inside the sound engine so a held key does not chatter. */
+      onInputRef.current?.(data);
+      sounds.key();
       vm.write(data);
     };
 
@@ -159,7 +169,13 @@ export function VmTerminal({ vm, onReset }: { vm: LinuxVM; onReset?: () => void 
         if (!navigator.clipboard?.readText) return true;
         void navigator.clipboard
           .readText()
-          .then((text) => text && vm.write(text))
+          .then((text) => {
+            if (!text) return;
+            /* Pasted lines are submitted lines too — count them the same way
+               as typed ones, or accuracy would ignore everything pasted. */
+            onInputRef.current?.(text);
+            vm.write(text);
+          })
           .catch(() => undefined);
         return false;
       }
@@ -244,6 +260,8 @@ export function VmTerminal({ vm, onReset }: { vm: LinuxVM; onReset?: () => void 
       ctrlRef.current = !ctrlRef.current;
       setCtrlHeld(ctrlRef.current);
     } else if (key.send) {
+      onInputRef.current?.(key.send);
+      sounds.key();
       vm.write(key.send);
     }
     termRef.current?.focus();
@@ -253,7 +271,10 @@ export function VmTerminal({ vm, onReset }: { vm: LinuxVM; onReset?: () => void 
     <section className="terminal-card">
       <div className="terminal-bar">
         <span className="bar-title">TERMINAL — real linux</span>
-        <span className="bar-hint">select text, then Ctrl/⌘+C</span>
+        {/* The keys the guest shell itself provides: history, completion and
+            interrupt are the shell's, not the page's — this line says so where
+            the learner is looking, instead of in a help page they never open. */}
+        <span className="bar-hint">↑ history · Tab complete · Ctrl+C interrupts · select text to copy</span>
         <div className="bar-actions">
           <button type="button" onClick={() => void copySelection()}>
             {copied ? <ClipboardCheck size={13} /> : <Copy size={13} />}
