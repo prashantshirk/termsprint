@@ -118,6 +118,11 @@ api/*.js
 
 # Local scratch / test scripts
 scratch/
+.manus-logs/
+MEMORY.md
+PLAN.md
+todo.md
+ideas.md
 
 # VM assets, fetched by scripts/fetch-vm-assets.mjs
 client/public/vm/
